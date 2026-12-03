@@ -196,6 +196,7 @@ details[open]>summary::after{content:"–"}
     <button class="new" id="newBtn">+ New</button>
     <button id="stockBtn">Stock</button>
     <button id="trBtn" class="hide" title="Sell a stock vehicle to another dealer">Stock transfer</button>
+    <button id="icBtn" class="hide" title="Models and grades that have Toyota i-Connect">i-Connect list</button>
     <button id="refBtn">Refresh</button>
     <button id="outBtn">Logout</button>
   </header>
@@ -247,7 +248,7 @@ Object.assign(L, {Address:'Billing address with PIN code', TempAddress:'Shipping
   EWNo:'Ext. warranty certificate no.', EWDate:'Certificate date', EWCertAmt:'Certificate amount (₹)',
   TGlossNo:'CTDMS T-Gloss invoice no.', TGlossDate:'CTDMS T-Gloss invoice date', TgCtdmsAmt:'CTDMS T-Gloss invoice amount (₹)',
   TgTallyNo:'Tally T-Gloss invoice no.', TgTallyDate:'Tally T-Gloss invoice date', TgTallyAmt:'Tally T-Gloss invoice amount (₹)',
-  TsNo:'T-Smile invoice no.', TsDate:'T-Smile invoice date', DeskNA:'Not applicable items',TsInvAmt:'T-Smile invoice amount (₹)',
+  TsNo:'T-Smile invoice no.', IcActDate:'i-Connect activation date', IcMobile:'Mobile registered on i-Connect', TsDate:'T-Smile invoice date', DeskNA:'Not applicable items',TsInvAmt:'T-Smile invoice amount (₹)',
   CtdmsInvNo:'CTDMS invoice no.', CtdmsInvDate:'CTDMS invoice date', CustomerID:'Customer ID (CTDMS)', CtdmsNameFixed:'Name corrected in CTDMS to match the tax invoice',
   DnNo:'Delivery note no.', DnDate:'Delivery note date', DnName:'Name on delivery note', DnMobile:'Mobile no. on delivery note', DnPin:'PIN code on delivery note',
   RtoAppNo:'Application no.', RtoAppDate:'Application date', RtoTax:'Tax amount (₹)', RtoName:'RTO name', RtoCodeAct:'RTO code',
@@ -359,6 +360,7 @@ const SECTIONS = [
   {k:'acc',t:'Accessories invoices',desk:1,taken:'AccAmt',lines:'Accessories',f:[]},
   {k:'tg',t:'T-Gloss',desk:1,taken:'TGlossAmt',f:[T('TGlossNo'),D('TGlossDate'),N('TgCtdmsAmt'),T('TgTallyNo'),D('TgTallyDate'),N('TgTallyAmt')]},
   {k:'ts',t:'T-Smile',desk:1,taken:'TsmileAmt',f:[T('TsNo'),D('TsDate'),N('TsInvAmt')]},
+  {k:'ic',t:'Toyota i-Connect activation',desk:1,f:[D('IcActDate'),T('IcMobile',{t:'tel'})]},   // EDP desk, after delivery, models / grades that have it
   {k:'claims'}
 ];
 const CTL = ['CustCat','CustType','InsBy','FinSource','Exchange','DeliveryBy','Usage','RegState','Model','Variant','Colour','ExShowroom','Discount','PolicyAmt','RtoTax'];   // changing these shows or hides other fields
@@ -418,8 +420,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '2 Dec 2026 (1)';
-const BACKEND_VER = '2 Dec 2026 b';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '3 Dec 2026 (1)';
+const BACKEND_VER = '3 Dec 2026 c';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -512,12 +514,20 @@ const stockOk = d => /^Stock Tracker: (delivered|already delivered|back in stock
 const stockLine = d => d.StockSync ? `<br><span class="${stockOk(d) ? 'mut' : 'miss'}">${esc(d.StockSync)}${stockOk(d) ? '' : '. Tried again every hour.'}</span>` : '';
 function done(d){ return {pol: dlr(d) ? !!d.PolicyNo : d.InsBy === 'Customer self' ? docsOf(d.DealID).some(x => x.Type === 'Insurance policy') : null, rto: needsReg(d) ? !!d.RegNo : null, file: d.DeliveredAt ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
   ew: num(d.EWAmt) > 0 ? !!d.EWNo : null, acc: num(d.AccAmt) > 0 ? (linesOf(d.DealID, 'Accessories').some(l => l.No) || !!d.AccInvoiceNo) : null, tg: num(d.TGlossAmt) > 0 ? !!d.TGlossNo : null,
-  ts: num(d.TsmileAmt) > 0 ? !!d.TsNo : null, dn: d.InvoiceOK ? !!d.DnNo : null,
+  ts: num(d.TsmileAmt) > 0 ? !!d.TsNo : null, dn: d.InvoiceOK ? !!d.DnNo : null, ic: icApplies(d) && d.DeliveredAt ? !!(d.IcActDate || naOf(d).IcActDate) : null,
   epc: num(d.EPC) > 0 && d.InvoiceNo ? !!d.EpcPrintedAt : null, finp: fin(d) && num(d.NetDisbursed) > 0 && d.InvoiceNo ? calc(d).finDue <= 0 : null}; }
 // What each person still has to do on a file: shown in the "Pending for me" tab.
 const nameKey = x => String(x || '').toUpperCase().replace(/[^A-Z]/g, '');
 const DESK_K = [['docs','Verify documents'],['bill','Invoice'],['pol','Insurance policy'],['rto','Registration'],['file','Physical file'],['epc','EPC form'],['finp','Financier payment']];
-const VAS_K = [['ew','Extended warranty'],['acc','Accessories invoice'],['tg','T-Gloss'],['ts','T-Smile'],['dn','Delivery note']];
+const VAS_K = [['ew','Extended warranty'],['acc','Accessories invoice'],['tg','T-Gloss'],['ts','T-Smile'],['dn','Delivery note'],['ic','i-Connect activation']];
+// Toyota i-Connect: models / grades from the server's list (owner can change it); activated by the EDP desk after delivery
+let IC_RULES = [];
+const naOf = d => { try { return JSON.parse(d.DeskNA || '{}'); } catch (_) { return {}; } };
+function icApplies(d){
+  if (d.DealKind === 'Transfer') return false;
+  const model = String(d.Model || '').toUpperCase(), vt = String(d.Variant || '').toUpperCase(), words = vt.split(/[^A-Z0-9]+/);
+  return IC_RULES.some(r => (model.includes(r.model) || vt.includes(r.model)) && (r.grades.includes('ALL') || r.grades.some(g => words.includes(g))));
+}
 const deskItems = d => { const x = done(d); return DESK_K.filter(([k]) => x[k] === false).map(c => c[1]); };
 const vasItems = d => { const x = done(d); return VAS_K.filter(([k]) => x[k] === false).map(c => c[1]).concat(isOwner() && openClaims(d) ? ['TKM claims open'] : []); };
 // A file completed by sales stays workable for a desk until that desk has completed its own part.
@@ -569,7 +579,8 @@ function psfState(d){
   return out;
 }
 const psfDue = d => { const s = psfState(d); return Object.keys(s).filter(k => s[k].st === 'due'); };
-const ewOpen = d => { const dd = String(d.DeliveredAt || '').slice(0, 10); return !!dd && !(num(d.EWAmt) > 0) && addDays(dd, PSF.ewDays) >= istDay(); };
+const ewStart = d => { const dl = String(d.DeliveredAt || '').slice(0, 10), dn = String(d.DnDate || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(dl)) return ''; return /^\d{4}-\d{2}-\d{2}$/.test(dn) && dn < dl ? dn : dl; };   // earlier of DN date and delivery (3 Dec 2026)
+const ewOpen = d => { const dd = ewStart(d); return !!dd && !(num(d.EWAmt) > 0) && addDays(dd, PSF.ewDays) >= istDay(); };
 const notTaken = d => [ewOpen(d) && 'Extended warranty', !(num(d.AccAmt) > 0) && 'Accessories', !(num(d.TGlossAmt) > 0) && 'T-Gloss', !(num(d.TsmileAmt) > 0) && 'T-Smile'].filter(Boolean);
 const leadsOf = d => (DB.leads || []).filter(l => l.DealID === d.DealID);
 const compsOf = d => (DB.complaints || []).filter(c => c.DealID === d.DealID);
@@ -607,7 +618,7 @@ function psfForm(d, st){
   if (k === 'D30') q = `<label>First free service${sel('pfSvc', ['Booked', 'Not yet', 'Already done'], 'Choose')}</label>
       <label>Registration number / RC received?${yn('pfRc')}</label><label>HSRP number plates fitted?${yn('pfHsrp')}</label>
       <label>FASTag working?${yn('pfTag')}</label><label>Any issue still open?${yn('pfOpen')}</label>`;
-  const pitch = k !== 'D1' && offer.length ? `<div class="psfpitch"><b>Pitch what was not taken</b>${offer.map((i, n) => `<label>${esc(i)}${i === 'Extended warranty' ? ` <span class="mut">(can be bought till ${esc(fd(addDays(String(d.DeliveredAt).slice(0, 10), PSF.ewDays)))})</span>` : ''}${sel('pfPitch' + n, ['Interested', 'Not now', 'Not interested'], 'Choose')}</label>`).join('')}</div>` : '';
+  const pitch = k !== 'D1' && offer.length ? `<div class="psfpitch"><b>Pitch what was not taken</b>${offer.map((i, n) => `<label>${esc(i)}${i === 'Extended warranty' ? ` <span class="mut">(can be bought till ${esc(fd(addDays(ewStart(d), PSF.ewDays)))})</span>` : ''}${sel('pfPitch' + n, ['Interested', 'Not now', 'Not interested'], 'Choose')}</label>`).join('')}</div>` : '';
   return `<div class="psfform" data-kind="${k}"><h4>${PSF_NAME[k]} call${st[k].st === 'later' ? ' <span class="mut">(due ' + esc(fd(st[k].due)) + ')</span>' : ''}${st[k].tries ? ' <span class="mut">· tried ' + st[k].tries + ' time(s)</span>' : ''}</h4>
     <div class="psfout">${['Spoke', 'Not reachable', 'Call back'].map(o => `<label class="opt"><input type="radio" name="pfOut" value="${o}">${o}</label>`).join('')}</div>
     <label id="pfNextL" class="hide">Call back on<input id="pfNext" type="date" min="${istDay()}"></label>
@@ -736,6 +747,7 @@ function visible(){
 function render(){
   const se = $('seF').value;
   $('trBtn').classList.toggle('hide', !isDeskRole());
+  $('icBtn').classList.toggle('hide', !isOwner());
   $('alertBar').classList.toggle('hide', !(isDeskRole() && 'Notification' in window && Notification.permission === 'default'));
   $('tabs').innerHTML = TABS.filter(([k]) => (U.role !== 'PSF' || ['pend','psf','leads','comp','all'].includes(k)) && (k !== 'mydone' || isDeskRole()) && (k !== 'cover' || !!otherDesk()) && (k !== 'claims' || isOwner()) && (k !== 'bkord' || isVas()) && (k !== 'psf') && (k !== 'leads' || ['CLAIMS','BACKEND','OWNER'].includes(U.role)) && (k !== 'comp' || ['PSF','OWNER','SM','BACKEND'].includes(U.role))).map(([k,t]) => { if (k === 'draft' && deskOnly()) t = 'With sales (not submitted)'; if (k === 'cover') t = U.role === 'BACKEND' ? 'EDP desk pending' : 'Billing desk pending'; if (k === 'all' && U.role === 'PSF') t = 'All delivered'; const n = DB.deals.filter(d=>inTab(d,k)&&(!se||d.SE===se)).length;
     return `<button data-tab="${k}" class="${k===tab?'on':''} ${k==='pend'&&n?'alert':''}">${t}<i>${n}</i></button>`; }).join('');
@@ -745,6 +757,7 @@ function render(){
   rows.forEach(d => { const g = grpOf(d); (by[g] = by[g] || []).push(d); });
   $('list').innerHTML = rows.length ? G.filter(([g]) => by[g]).map(([g, t]) => `<div class="grp"><span>${t}</span><span>${by[g].length}</span></div>` + by[g].map(cardHtml).join('')).join('')
     : '<div class="empty">No files here</div>';
+  if (tab === 'closed' && ['SE','TL'].includes(U.role)) $('list').innerHTML += `<div class="oldbox"><p>A completed file stays here for 30 days after completion, so you can open it and download its documents for the customer. After that, ask the billing desk.</p></div>`;
   if (tab === 'closed' && !['SE','TL'].includes(U.role)) $('list').innerHTML += `<div class="oldbox"><p>Completed files move to the archive after 30 days. To find an older one, type at least 3 letters of the name, mobile, chassis or file no. in the search box.</p><button data-act="findOld">Search older completed files</button></div>`;
   $('verFoot').textContent = 'Version ' + APP_VERSION;
   renderDetail();
@@ -989,6 +1002,7 @@ function renderDetail(){
     if (s.k === 'claims') { if (isOwner()) SEC.claims = claimsHtml(d); return; }   // TKM claims: owner only
     if (s.k === 'prop') { if (dlr(d)) SEC.prop = propCard(d, open && mine && !d.SubmittedAt && !d.InvoiceOK, open && isBack()); return; }
     if (s.desk && !isVas()) return;   // this section is for the billing and claims desks only
+    if (s.k === 'ic' && !(icApplies(d) && d.DeliveredAt)) return;   // only for cars with i-Connect, after delivery
     let body = '';
     if (s.sum) body += `<div class="sum" data-sum>${sumHtml(d)}</div>`;
     if (s.taken) body += takenHtml(d, s);
@@ -1620,6 +1634,7 @@ function completeMiss(d){
   if (c.finDue > 0) m.push('Payment pending from the financier ' + rs(c.finDue));
   if (num(d.EPC) > 0 && !d.EpcPrintedAt) m.push('EPC form not printed by the billing desk');
   if (!d.DeliveredAt) m.push('Delivery is not recorded');
+  else if (icApplies(d) && !d.IcActDate && !naOf(d).IcActDate) m.push('Toyota i-Connect not activated by the EDP desk');
   return m;
 }   // Delivery Challan, Billing Order Form, checklist: after the billing details are final
 function finalMiss(d){ return reqKeys(d).filter(k => LATE_REQ.includes(k) && (!String(d[k] || '').trim() || (['ExShowroom','InsAmt'].includes(k) && !num(d[k])))).map(k => L[k]); }
@@ -1914,6 +1929,7 @@ function findOldFiles(){
 async function load(){
   const [r, st, mo] = await Promise.all([jsonp('list'), U.role === 'PSF' ? {} : jsonp('stock').catch(e => ({err: e.message})), MODELS.length ? null : jsonp('models').catch(() => null)]);
   MAIL_ACC = !!r.mailAccounts;
+  IC_RULES = r.icRules || [];
   DB = {deals: r.deals, docs: r.docs, payments: r.payments || [], claims: r.claims || [], users: r.users || [], lines: r.lines || [], amendments: r.amendments || [], finpays: r.finpays || [],
     calls: r.calls || [], leads: r.leads || [], complaints: r.complaints || [], staff: r.staff || []};
   if (r.psf) PSF = r.psf;
@@ -1936,8 +1952,11 @@ async function load(){
     else toast('File ' + hf[1] + ' is not in your list.'); }
   if (!load.done) { load.done = 1; const n = DB.deals.filter(d => pendFor(d).length).length; if (n) toast(n + ' file' + (n > 1 ? 's need' : ' needs') + ' your action. See "Pending for me".'); }
 }
-// A completed file leaves the SE / TL logins; the desks, the Sales Manager and the owner keep it under "Completed".
-const goneForMe = d => d.Status === 'Closed' && ['SE','TL'].includes(U.role);
+// A completed file stays with the SE / TL for 30 days (view only, to download its documents for the customer), then
+// leaves their logins; the desks, the Sales Manager and the owner keep it under "Completed".
+const SALES_KEEP_DAYS = 30;
+const salesKeep = d => { const at = String(d.ClosedAt || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(at) && (new Date(today() + 'T00:00:00') - new Date(at + 'T00:00:00')) / 864e5 <= SALES_KEEP_DAYS; };
+const goneForMe = d => d.Status === 'Closed' && ['SE','TL'].includes(U.role) && !salesKeep(d);
 function putDeal(d){
   const i = DB.deals.findIndex(x => x.DealID === d.DealID); if (i >= 0) DB.deals[i] = d; else DB.deals.push(d);
   if (goneForMe(d)) { DB.deals = DB.deals.filter(x => x.DealID !== d.DealID); if (cur === d.DealID) cur = null; }
@@ -2404,6 +2423,14 @@ $('srS').onclick = async e => {
 $('srFileIn').onchange = () => { const file = $('srFileIn').files[0]; if (!file) return;
   run(async () => { const p = await prep(file); const r = await post('srUpload', {key: SR_CUR.rec.Key, kind: SR_KIND, mime: p.mime, b64: p.b64}); srPut(r.rec); SR_CUR.rec = r.rec; srRender(); toast((SR_KIND === 'dn' ? 'Delivery note' : 'CTDMS invoice') + ' copy uploaded'); }); };
 document.addEventListener('change', e => { if (e.target.id === 'srOnly') { SR_ONLY = e.target.checked; renderStock(); } });
+
+$('icBtn').onclick = () => run(async () => {
+  const r = await jsonp('icSettings');
+  const v = prompt('Toyota i-Connect: models and grades that have it. The EDP desk must activate it after delivery before the file can be completed.\nOne entry per model, e.g.  GLANZA: G, V   or   FORTUNER: ALL   (entries separated by  ; )', String(r.icRules || '').split('\n').join('; '));
+  if (v === null) return;
+  const r2 = await post('icSettings', {set: 1, icRules: v.split(';').map(x => x.trim()).filter(Boolean).join('\n')});
+  toast('i-Connect list saved: ' + String(r2.icRules || '').split('\n').length + ' models'); await load();
+});
 
 /* ---------- events ---------- */
 $('loginBtn').onclick = () => { const n = $('uname').value, p = $('pin').value.trim(); if (!n) return toast('Select your name'); if (!p) return toast('Enter your PIN'); try { localStorage.setItem('dflast', n); } catch (_) {} login(n, p); };
