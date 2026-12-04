@@ -421,8 +421,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '4 Dec 2026 (2)';
-const BACKEND_VER = '4 Dec 2026 b';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '4 Dec 2026 (3)';
+const BACKEND_VER = '4 Dec 2026 c';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -1003,7 +1003,7 @@ function renderDetail(){
     if (s.k === 'pay') { SEC.pay = paysHtml(d); return; }
     if (s.k === 'claims') { if (isOwner()) SEC.claims = claimsHtml(d); return; }   // TKM claims: owner only
     if (s.k === 'prop') { if (dlr(d)) SEC.prop = propCard(d, open && mine && !d.SubmittedAt && !d.InvoiceOK, open && isBack()); return; }
-    if (s.desk && !isVas()) return;   // this section is for the billing and claims desks only
+    if (s.desk && !isVas() && s.k !== 'ic') return;   // desk sections are for the billing and claims desks; i-Connect status is shown to everyone on the file (4 Dec 2026)
     if (s.k === 'ic' && !(icApplies(d) && d.DeliveredAt)) return;   // only for cars with i-Connect, after delivery
     let body = '';
     if (s.sum) body += `<div class="sum" data-sum>${sumHtml(d)}</div>`;
@@ -1029,7 +1029,7 @@ function renderDetail(){
         (open && own(d) ? '<br><button class="pri" data-act="deliver">Record delivery</button>' : '')) + `</div>`;
     if (s.k === 'ins' && dlr(d)) body += `<p class="mut">The insurance proposal is in its own section, before the billing details.</p>`;
     const pst = d.PropStatus || '';
-    SEC[s.k] = card(s.k, s.t + (s.sum ? ` <span class="chip ok">Total ${rs(calc(d).total)}</span>` : '') + (s.k === 'ins' && dlr(d) ? ` <span class="chip ${pst === 'Signed' || pst === 'Ready' ? 'ok' : pst ? '' : 'na'}">Proposal: ${pst || 'not requested'}</span>` : ''), body);
+    SEC[s.k] = card(s.k, s.t + (s.sum ? ` <span class="chip ok">Total ${rs(calc(d).total)}</span>` : '') + (s.k === 'ins' && dlr(d) ? ` <span class="chip ${pst === 'Signed' || pst === 'Ready' ? 'ok' : pst ? '' : 'na'}">Proposal: ${pst || 'not requested'}</span>` : '') + (s.k === 'ic' ? (d.IcActDate ? ` <span class="chip ok">✓ Activated ${esc(fd(d.IcActDate))}</span>` : naOf(d).IcActDate ? ' <span class="chip na">Not applicable</span>' : ' <span class="chip warn">Not activated yet</span>') : ''), body);
   });
   // order of the cards: the desks see their own work first
   const order = role === 'BACKEND' ? ['docs','print','desk','pol','rto']
@@ -2221,8 +2221,9 @@ setInterval(autoOut, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) autoOut(); });
 /* ---------- stock transfer to another dealer (desks and owner; no sales work) ---------- */
 const TF = [['Customer', 'Dealer name (as in GST)', 1], ['GSTNo', 'Dealer GST number', 1], ['Address', 'Billing address', 1], ['Mobile', 'Contact mobile'], ['Email', 'Email'],
-  ['DealerRef', 'Dealer order / reference no.'], ['EwayNo', 'E-way bill no.'], ['Transporter', 'Transporter'], ['TruckNo', 'Truck / vehicle no.']];
-const tfIn = (d, lock) => TF.map(([k, l, req]) => `<label>${esc(l)}${req ? ' *' : ''}<input id="tf_${k}" value="${esc(d[k] || '')}" ${lock && req ? 'disabled' : ''} ${k === 'GSTNo' ? 'maxlength="15" style="text-transform:uppercase"' : ''}></label>`).join('');
+  ['DealerRef', 'Dealer order / reference no.'], ['EwayNo', 'E-way bill no.'], ['Transporter', 'Transporter'], ['TruckNo', 'Truck / vehicle no.'],
+  ['CtdmsInvNo', 'CTDMS invoice no.'], ['CtdmsInvDate', 'CTDMS invoice date', 0, 'date'], ['DnMobile', 'Mobile no. in CTDMS', 0, 'tel']];   // 4 Dec 2026
+const tfIn = (d, lock) => TF.map(([k, l, req, ty]) => `<label>${esc(l)}${req ? ' *' : ''}<input id="tf_${k}" type="${ty || 'text'}" ${ty === 'tel' ? 'inputmode="numeric" maxlength="10"' : ''} value="${esc(d[k] || '')}" ${lock && req ? 'disabled' : ''} ${k === 'GSTNo' ? 'maxlength="15" style="text-transform:uppercase"' : ''}></label>`).join('');
 const tfVals = () => Object.fromEntries(TF.map(([k]) => [k, ($('tf_' + k) || {}).value === undefined ? undefined : $('tf_' + k).value.trim()]).filter(x => x[1] !== undefined && !$('tf_' + x[0]).disabled));
 function newTransferForm(){
   cur = null; render();
@@ -2247,7 +2248,7 @@ function transferHtml(d){
   let h = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div><h2>${esc(d.Customer)}</h2>
     <div class="sub">Stock transfer · ${esc(d.DealID)} · by ${esc(d.SE)} · ${esc(stText(d.Status))} · opened ${esc(d.CreatedAt)}</div></div></div>`;
   h += `<div class="card"><h3>Buying dealer</h3>` + (ed ? `<div class="grid">${tfIn(d, made)}</div>${made ? '<span class="mut">Dealer name, GST number and address are fixed now that the invoice is made.</span><br>' : ''}<button data-act="tfSave">Save details</button>`
-    : TF.map(([k, l]) => d[k] ? `${esc(l)}: <b>${esc(d[k])}</b>` : '').filter(Boolean).join('<br>')) + `</div>`;
+    : TF.map(([k, l, r, ty]) => d[k] ? `${esc(l)}: <b>${esc(ty === 'date' ? fd(d[k]) : d[k])}</b>` : '').filter(Boolean).join('<br>')) + `</div>`;
   h += `<div class="card"><h3>Vehicle</h3><b>${esc(veh(d))}</b> · ${esc(d.Colour)}<br>Chassis ${esc(chs(d))} · Engine ${esc(d.EngineNo)}</div>`;
   let inv;
   if (made) inv = `<b>${esc(d.InvoiceNo)} dated ${esc(fd(d.InvoiceDate))}, ${rs(d.InvoiceAmt)}</b> · TCS: ${d.TcsApply === 'Yes' ? 'Yes (1%)' : 'No'}<br>${esc(d.InvoiceOK)}. Written in the Sales Data sheet.<br>` +
