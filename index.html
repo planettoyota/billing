@@ -275,7 +275,7 @@ function deskDocMiss(d, part){
   const have = new Set(docsOf(d.DealID).map(x => x.Type)), t = [];
   if (part === 'billing') { if (d.DocsVerified !== 'Yes') return ['Customer documents not verified'].concat(deskDocMiss(Object.assign({}, d, {DocsVerified: 'Yes'}), part));
     if (d.InsBy) t.push('Insurance policy'); t.push('Tax receipt','TRC certificate'); if (needsDisc(d)) t.push('RTO Disclaimer'); }
-  else { t.push('CTDMS invoice'); if (num(d.EWAmt) > 0) t.push('Ext. warranty certificate'); if (num(d.TGlossAmt) > 0) t.push('T-Gloss CTDMS invoice','T-Gloss Tally invoice');
+  else { if (num(d.EWAmt) > 0) t.push('Ext. warranty certificate'); if (num(d.TGlossAmt) > 0) t.push('T-Gloss CTDMS invoice','T-Gloss Tally invoice');
     if (num(d.TsmileAmt) > 0) t.push('T-Smile certificate'); linesOf(d.DealID, 'Accessories').forEach((l, i) => { if (!have.has(accType(l))) t.push('Accessories invoice ' + (i + 1) + ' copy'); }); }
   return t.filter(x => !/^Accessories invoice \d/.test(x) ? !have.has(x) : true).map(x => 'Document: ' + x);
 }
@@ -421,8 +421,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '4 Dec 2026 (1)';
-const BACKEND_VER = '4 Dec 2026 a';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '4 Dec 2026 (2)';
+const BACKEND_VER = '4 Dec 2026 b';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -1195,7 +1195,7 @@ function docsHtml(d){
       [...have0].filter(t => ACC_DOC.test(t) && !lid.has(t.slice(21))).map(t => row(t, false, '', 'Accessories invoice (entry removed)')).join('') +
       (have0.has('Accessories invoice') ? row('Accessories invoice', false, '', 'Accessories invoice (earlier upload)') : '') +
       (!ls.length && num(d.AccAmt) > 0 ? '<div class="doc"><span class="t">Accessories invoices</span><span class="mut">Enter the invoices in the Accessories invoices section first; an upload appears for each.</span></div>' : '');
-    rows += `<p class="mut" style="margin:10px 0 4px"><b>EDP Desk Documents</b></p>` + VAS_DOCS.map(t => t === 'Accessories invoice' ? acc : row(t, vasUp)).join('');
+    rows += `<p class="mut" style="margin:10px 0 4px"><b>EDP Desk Documents</b></p>` + VAS_DOCS.filter(t => t !== 'CTDMS invoice' || have0.has(t)).map(t => t === 'Accessories invoice' ? acc : row(t, t === 'CTDMS invoice' ? false : vasUp)).join('');   // CTDMS invoice copy is not kept in the file (4 Dec 2026); an earlier upload still shows
   }
   const ver = d.DocsVerified === 'Yes';
   let foot = ver ? `<p class="mut">Verified by ${esc(d.DocsVerifiedBy)}</p>` : '';
@@ -1427,7 +1427,7 @@ const FORM = {
     const rtoName = {'Form 20': 'Form 20', 'Form 21': 'Form 21', 'Form 22': 'Form 22', TRC: 'TRC certificate', 'E-Receipt': 'Tax receipt (E-Receipt)'};
     const G = [
       ['File index and checklist', [['File index (this page)', ''], ['File checklist', '']]],
-      ['Vehicle invoice', [['Tax invoice (Tally)', [d.InvoiceNo, d.InvoiceDate ? fd(d.InvoiceDate) : ''].filter(Boolean).join(', ')], ['CTDMS invoice', '']]],
+      ['Vehicle invoice', [['Tax invoice (Tally)', [d.InvoiceNo, d.InvoiceDate ? fd(d.InvoiceDate) : ''].filter(Boolean).join(', ')]]],
       ['Billing Order Form', [['Billing Order Form, signed by the customer', '']]],
       ['Cost sheet amendments', amd.map(a => ['Cost sheet amendment no. ' + (a.No || ''), a.At ? fd(String(a.At).slice(0, 10)) : ''])],
       ['Finance DO', fin(d) ? [['Finance DO', [d.Financier, num(d.NetDisbursed) ? '₹' + inr(d.NetDisbursed) : ''].filter(Boolean).join(', ')]] : []],
