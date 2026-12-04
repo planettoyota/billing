@@ -197,6 +197,7 @@ details[open]>summary::after{content:"–"}
     <button id="stockBtn">Stock</button>
     <button id="trBtn" class="hide" title="Sell a stock vehicle to another dealer">Stock transfer</button>
     <button id="icBtn" class="hide" title="Models and grades that have Toyota i-Connect">i-Connect list</button>
+    <button id="waBtn" class="hide" title="Send a test message through the EchoLeads WhatsApp API">WhatsApp test</button>
     <button id="refBtn">Refresh</button>
     <button id="outBtn">Logout</button>
   </header>
@@ -420,8 +421,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '3 Dec 2026 (1)';
-const BACKEND_VER = '3 Dec 2026 d';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '4 Dec 2026 (1)';
+const BACKEND_VER = '4 Dec 2026 a';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -748,6 +749,7 @@ function render(){
   const se = $('seF').value;
   $('trBtn').classList.toggle('hide', !isDeskRole());
   $('icBtn').classList.toggle('hide', !isOwner());
+  $('waBtn').classList.toggle('hide', !isOwner());
   $('alertBar').classList.toggle('hide', !(isDeskRole() && 'Notification' in window && Notification.permission === 'default'));
   $('tabs').innerHTML = TABS.filter(([k]) => (U.role !== 'PSF' || ['pend','psf','leads','comp','all'].includes(k)) && (k !== 'mydone' || isDeskRole()) && (k !== 'cover' || !!otherDesk()) && (k !== 'claims' || isOwner()) && (k !== 'bkord' || isVas()) && (k !== 'psf') && (k !== 'leads' || ['CLAIMS','BACKEND','OWNER'].includes(U.role)) && (k !== 'comp' || ['PSF','OWNER','SM','BACKEND'].includes(U.role))).map(([k,t]) => { if (k === 'draft' && deskOnly()) t = 'With sales (not submitted)'; if (k === 'cover') t = U.role === 'BACKEND' ? 'EDP desk pending' : 'Billing desk pending'; if (k === 'all' && U.role === 'PSF') t = 'All delivered'; const n = DB.deals.filter(d=>inTab(d,k)&&(!se||d.SE===se)).length;
     return `<button data-tab="${k}" class="${k===tab?'on':''} ${k==='pend'&&n?'alert':''}">${t}<i>${n}</i></button>`; }).join('');
@@ -2430,6 +2432,14 @@ $('icBtn').onclick = () => run(async () => {
   if (v === null) return;
   const r2 = await post('icSettings', {set: 1, icRules: v.split(';').map(x => x.trim()).filter(Boolean).join('\n')});
   toast('i-Connect list saved: ' + String(r2.icRules || '').split('\n').length + ' models'); await load();
+});
+
+$('waBtn').onclick = () => run(async () => {
+  const to = prompt('WhatsApp test (EchoLeads API)\nMobile number to send the test message to.\nTip: also try a number that has NOT messaged the dealership WhatsApp in the last 24 hours.');
+  if (!to) return;
+  const r = await post('waTest', {to});
+  alert(r.sent ? 'Sent to ' + r.to + '. Check that phone: if it does not arrive within a minute, EchoLeads accepted it but WhatsApp did not deliver (see the WhatsApp tab in the sheet).\n\nEchoLeads replied: ' + r.reply
+               : 'Not sent (code ' + r.code + ').\nEchoLeads replied: ' + r.reply);
 });
 
 /* ---------- events ---------- */
