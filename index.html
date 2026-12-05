@@ -106,6 +106,10 @@ details[open]>summary::after{content:"–"}
 .srbar input{width:auto;margin:0}
 .st .srb{padding:4px 9px;font-size:12px;white-space:nowrap}
 .chip.srt{background:#efe9ff;color:#5b3fb3;cursor:pointer;border:0;font-size:11px;padding:3px 8px}
+#ctBox{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:16;display:flex;justify-content:center;align-items:flex-end}
+#ctBox .sheet{background:#fff;width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px}
+#ctBox table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}#ctBox td,#ctBox th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
+#ctBox select{max-width:100%}
 #srBox{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:16;display:flex;justify-content:center;align-items:flex-end}
 #srBox .sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px}
 #srBox h3{margin:0 0 2px;font-size:16px}#srBox .veh{color:var(--mut);font-size:13px;margin-bottom:10px;word-break:break-all}
@@ -197,6 +201,7 @@ details[open]>summary::after{content:"–"}
     <button id="stockBtn">Stock</button>
     <button id="trBtn" class="hide" title="Sell a stock vehicle to another dealer">Stock transfer</button>
     <button id="icBtn" class="hide" title="Models and grades that have Toyota i-Connect">i-Connect list</button>
+    <button id="ctBtn" class="hide" title="Upload the CTDMS invoice / delivery note report">CTDMS upload</button>
     <button id="waBtn" class="hide" title="Send a test message through the EchoLeads WhatsApp API">WhatsApp test</button>
     <button id="refBtn">Refresh</button>
     <button id="outBtn">Logout</button>
@@ -292,6 +297,10 @@ const deskStar = (d, k) => !deskNA(d)[k] && isDeskRole() && deskReq(d, U.role ==
 // Haryana registration (and commercial): the RTO Disclaimer goes with the insurance proposal.
 const needsDisc = d => com(d) || hry(d);
 // field helpers: T text, N number, S select, D date, C checkbox. "show" hides a field until it applies.
+// SO / TL names are picked from the active staff in the Staff Portal, never typed (typed names made "Manjeet", "Manjeet Yadav",
+// "Manjeet singh"); a name already on an older file stays visible so it can be corrected (5 Dec 2026)
+let SALES_STAFF = [];
+const staffPick = (val, ok) => { const L = SALES_STAFF.filter(ok).map(p => p.n); if (!L.length) return null; return val && !L.includes(val) ? L.concat([val]) : L; };
 const T = (k, x) => Object.assign({k, t:'text'}, x), N = (k, x) => Object.assign({k, t:'number'}, x), S = (k, o, x) => Object.assign({k, t:'select', o}, x), D = (k, x) => Object.assign({k, t:'date'}, x);
 // Firm / company customers. A proprietorship uses the proprietor's own PAN, so the PAN-Aadhaar link rules still apply.
 const CUST_TYPES = ['Proprietorship Firm','Partnership Firm','Private Limited Company','Public Limited Company','LLP','Trust / Society / Others'];   // the kinds of corporate customer
@@ -344,7 +353,7 @@ const SECTIONS = [
   {k:'exch',t:'Exchange',f:[S('Exchange',YN),T('ExOwner',{show:exc}),T('ExRelation',{show:exc}),T('ExModel',{show:exc}),T('ExYear',{show:exc}),T('ExChassis',{show:exc}),T('ExRegNo',{show:exc}),N('OldCarValue',{show:exc})]},
   {k:'pay'},
   {k:'docs'},
-  {k:'staff',t:'Sales Executive & Team Leader',f:[T('SEName'),T('TL')]},   // optional
+  {k:'staff',t:'Sales Executive & Team Leader',f:[S('SEName',null,{of:v=>staffPick(v.SEName, () => true)}),S('TL',null,{of:v=>staffPick(v.TL, p => ['TL','SM','OWNER'].includes(p.r))})]},   // optional; picked from the active staff list (5 Dec 2026)
   // billing details: filled by sales at the end, after the file is final (cost sheet, vehicle, delivery)
   {k:'price',t:'Price & charges (₹)',sum:1,f:[N('ExShowroom'),N('Discount'),{k:'_net',t:'net'},N('EWAmt'),N('InsAmt'),N('RegCharges'),N('AccAmt'),N('TGlossAmt'),N('Fastag'),N('HSRPGarnish'),N('TsmileAmt'),N('OtherCharges')]},
   {k:'bill',t:'Vehicle & billing',f:[T('Chassis',{ro:1}),T('EngineNo',{ro:1}),T('Suffix',{ro:1}),T('MfgYear',{ro:1})]},   // filled by picking from stock
@@ -421,8 +430,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '5 Dec 2026 (1)';
-const BACKEND_VER = '5 Dec 2026 a';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '5 Dec 2026 (4)';
+const BACKEND_VER = '5 Dec 2026 b';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -667,6 +676,26 @@ function inTab(d, t){
   if (t === 'pol' || t === 'rto') return x.sub && x[t] === false;
   return t === 'all' || x[t] === false;
 }
+
+/* ---------- The enquiry of this file (5 Dec 2026): picked by the salesperson, so the conversion is credited even with another mobile ---------- */
+let ENQ_LINKS = {}, ENQ_PICK = null;
+const enqCanLink = d => d.DealKind !== 'Transfer' && d.Status !== 'Cancelled' && (['OWNER','SM'].includes(U.role) || (['SE','TL'].includes(U.role) && own(d) && d.Status !== 'Closed'));
+function enqCard(d){
+  if (d.DealKind === 'Transfer' || U.role === 'PSF') return '';
+  const L = ENQ_LINKS[d.DealID];
+  if (L) return `<div class="card" id="enqCard"><h3>Enquiry <span class="chip ok">✓ Linked</span></h3><p class="mut" style="margin:0">Enquiry <b>${esc(L.id)}</b>${L.src ? ' · ' + esc(L.src) : ''}${L.at ? ', ' + esc(fd(L.at)) : ''}${L.se ? ' · with ' + esc(L.se) : ''}${L.model ? ' · ' + esc(L.model) : ''}</p>
+    ${['OWNER','SM'].includes(U.role) ? '<button class="sm" data-act="enqUnlink" style="margin-top:8px">Not this enquiry: remove the link</button>' : ''}</div>`;
+  if (!enqCanLink(d)) return '';
+  const P = ENQ_PICK && ENQ_PICK.id === d.DealID ? ENQ_PICK : null;
+  const rows = P ? (P.list.length ? P.list.map(e => `<label class="ck" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid #eee"><input type="radio" name="enqPick" value="${esc(e.id)}"><span><b>${esc(e.customer)}</b> ${esc(e.mobile)}${e.same ? ' <span class="chip ok">same mobile</span>' : ''}<br><small class="mut">${esc(e.id)} · ${esc(e.model || '')} · ${esc(e.src || '')} · ${esc(fd(e.at))} · with ${esc(e.se || '-')}${e.grade ? ' · ' + esc(e.grade) : ''}</small></span></label>`).join('')
+      : '<p class="mut">No open enquiry found. Search by name, mobile or enquiry no.</p>') : '';
+  return `<div class="card" id="enqCard"><h3>Enquiry <span class="chip warn">Not linked</span></h3>
+    <p class="mut" style="margin:0 0 8px">Pick this customer's enquiry so the booking is counted for it, even if the customer booked with another mobile number.</p>
+    ${P ? `<div style="display:flex;gap:6px;margin-bottom:6px"><input id="enqQ" placeholder="Search name, mobile or enquiry no." value="${esc(P.q || '')}" style="flex:1"><button class="sm" data-act="enqSearch">Search</button></div>${rows}
+      <div style="margin-top:8px"><button class="pri" data-act="enqLink">Link the selected enquiry</button></div>` : '<button data-act="enqFind">Pick the enquiry</button>'}</div>`;
+}
+async function enqLoad(q){ const r = await jsonp('dealEnqList', {dealId: cur, q: q || ''}); ENQ_PICK = {id: cur, list: r.list || [], q: q || ''}; render(); }
+
 function age(d){ const n=Math.floor((Date.now()-new Date((d.CreatedAt||'').slice(0,10)).getTime())/864e5); return isNaN(n)?0:Math.max(0,n); }
 // The desks can view a file that is still with sales, but work on it only after it is submitted.
 const deskOnly = () => ['BACKEND','CLAIMS'].includes(U.role);
@@ -751,6 +780,7 @@ function visible(){
 function render(){
   const se = $('seF').value;
   $('trBtn').classList.toggle('hide', !isDeskRole());
+  $('ctBtn').classList.toggle('hide', !(isDeskRole() || isOwner()));
   $('icBtn').classList.toggle('hide', !isOwner());
   $('waBtn').classList.toggle('hide', !isOwner());
   $('alertBar').classList.toggle('hide', !(isDeskRole() && 'Notification' in window && Notification.permission === 'default'));
@@ -1038,7 +1068,7 @@ function renderDetail(){
   const order = role === 'BACKEND' ? ['docs','print','desk','pol','rto']
     : role === 'CLAIMS' ? ['docs','print','book','dn','ew','acc','tg','ts'] : ['print','desk','vas'];
   const put = k => k === 'print' ? printCard : k === 'desk' ? deskCard : k === 'vas' ? vasCard : (SEC[k] || '');
-  h += careCard(d) + partTop + closedSum + vbar + order.map(put).join('') + epcCard(d) + finCard(d) + SECTIONS.map(x => x.k).filter(k => !order.includes(k)).map(put).join('');
+  h += careCard(d) + partTop + closedSum + vbar + enqCard(d) + order.map(put).join('') + epcCard(d) + finCard(d) + SECTIONS.map(x => x.k).filter(k => !order.includes(k)).map(put).join('');
   if (open && mine && !d.SubmittedAt && !d.InvoiceOK) h += `<div class="card"><h3>Finish</h3><p class="mut">Everything you type is saved by itself. Submit sends the file to the billing department. Price & charges, Vehicle & billing and Delivery details are filled later, when the file is final; you can submit before printing the forms.</p>
     <button class="pri" data-act="submit">Submit to billing department</button></div>`;
   if (open && mine && (d.SubmittedAt || d.InvoiceOK)) {
@@ -1935,6 +1965,8 @@ async function load(){
   const [r, st, mo] = await Promise.all([jsonp('list'), U.role === 'PSF' ? {} : jsonp('stock').catch(e => ({err: e.message})), MODELS.length ? null : jsonp('models').catch(() => null)]);
   MAIL_ACC = !!r.mailAccounts;
   IC_RULES = r.icRules || [];
+  SALES_STAFF = r.salesStaff || [];
+  ENQ_LINKS = r.enqLinks || {};
   DB = {deals: r.deals, docs: r.docs, payments: r.payments || [], claims: r.claims || [], users: r.users || [], lines: r.lines || [], amendments: r.amendments || [], finpays: r.finpays || [],
     calls: r.calls || [], leads: r.leads || [], complaints: r.complaints || [], staff: r.staff || []};
   if (r.psf) PSF = r.psf;
@@ -2446,6 +2478,68 @@ $('waBtn').onclick = () => run(async () => {
                : 'Not sent (code ' + r.code + ').\nEchoLeads replied: ' + r.reply);
 });
 
+
+/* ---------- CTDMS report upload (5 Dec 2026): CTDMS invoice / DN no., dates and mobile filled by chassis ---------- */
+const XLSX_JS = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const xlsxLoad = () => new Promise((res, rej) => { if (window.XLSX) return res(); const sc = document.createElement('script'); sc.src = XLSX_JS; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the Excel reader. Check the internet connection.')); document.head.appendChild(sc); });
+const CT_F = [['chassis', 'Chassis / VIN', /chassis|vin\b|frame/i], ['invNo', 'CTDMS invoice no.', /^(?!.*date)(?!.*tally).*(invoice|inv\.?)\s*(no|number|#)?/i], ['invDate', 'CTDMS invoice date', /(invoice|inv\.?).*date|date.*(invoice|inv\b)/i],
+  ['dnNo', 'Delivery note no.', /^(?!.*date).*(delivery\s*note|\bdn\b|d\.n\.)/i], ['dnDate', 'Delivery note date', /(delivery\s*note|\bdn\b).*date|date.*(delivery\s*note|\bdn\b)/i], ['mobile', 'Mobile no.', /mobile|phone|contact\s*no/i]];
+let CT = null;
+function ctDate(v){
+  if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);   // Excel date number (no timezone shift)
+  if (v instanceof Date && !isNaN(v)) return new Date(v.getTime() + 12 * 36e5).toISOString().slice(0, 10);
+  const x = String(v || '').trim(); if (!x) return ''; let m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(x))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(x))) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  const M = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  if ((m = /^(\d{1,2})[\s\/.-]([a-z]{3})[a-z]*[\s\/.-](\d{2,4})/i.exec(x)) && M[m[2].toLowerCase()]) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${String(M[m[2].toLowerCase()]).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return x;
+}
+function ctOpen(){
+  CT = {step: 'file'}; const b = document.createElement('div'); b.id = 'ctBox'; document.body.appendChild(b); ctRender();
+}
+function ctClose(){ const b = $('ctBox'); if (b) b.remove(); CT = null; }
+function ctRender(){
+  const b = $('ctBox'); if (!b) return;
+  let h = `<div class="sheet"><h3>CTDMS report upload</h3><p class="mut" style="margin:2px 0 10px">Upload the CTDMS invoice / delivery note report (Excel). By chassis, empty fields on each file are filled: CTDMS invoice no. and date, delivery note no. and date, mobile in CTDMS. A field that already has a different value is not changed; it is listed for you to check.</p>`;
+  if (CT.step === 'file') h += `<input type="file" id="ctFile" accept=".xlsx,.xls,.csv">`;
+  if (CT.head) h += `<p class="mut" style="margin:10px 0 4px"><b>${CT.rows.length}</b> rows in “${esc(CT.name)}”. Check which column is which:</p><table>${CT_F.map(([k, l]) => `<tr><td>${esc(l)}${k === 'chassis' ? ' *' : ''}</td><td><select data-ctmap="${k}"><option value="">(not in this report)</option>${CT.head.map((x, i) => `<option value="${i}"${CT.map[k] === i ? ' selected' : ''}>${esc(x || 'Column ' + (i + 1))}</option>`).join('')}</select></td></tr>`).join('')}</table>
+    <button class="pri" data-ct="preview">Check against the files</button>`;
+  const P = CT.res;
+  if (P) {
+    const tb = (rows, head) => rows.length ? `<table><tr>${head.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${rows.join('')}</table>` : '';
+    h += `<h4 style="margin:14px 0 4px">${CT.applied ? 'Done' : 'What will happen'}</h4><p style="margin:0">${CT.applied ? `<b>${P.done}</b> files updated.` : `<b>${P.fill.length}</b> files get new details.`} ${P.same} values already matched. ${P.noFile.length ? `<b>${P.noFile.length}</b> chassis are not on any file.` : ''} ${P.conflict.length ? `<b style="color:#b3261e">${P.conflict.length} differences to check.</b>` : ''}</p>`;
+    h += tb(P.fill.map(x => `<tr><td>${esc(x.customer)}<br><small class="mut">${esc(x.deal)}</small></td><td>${Object.entries(x.fields).map(([k, v]) => `${esc(L[k] || k)}: <b>${esc(k.endsWith('Date') ? fd(v) : v)}</b>`).join('<br>')}</td></tr>`), ['File', CT.applied ? 'Filled' : 'Will be filled']);
+    if (P.conflict.length) h += `<h4 style="margin:12px 0 2px;color:#b3261e">Different from the file (not changed)</h4>` + tb(P.conflict.map(c => `<tr><td>${esc(c.customer)}<br><small class="mut">${esc(c.deal)}</small></td><td>${esc(c.field)}</td><td>File: <b>${esc(c.have)}</b><br>CTDMS: <b>${esc(c.file)}</b></td></tr>`), ['File', 'Field', 'Values']);
+    if (P.noFile.length) h += `<p class="mut">Not on any file (a car still in stock goes through Stock → + CTDMS): ${esc(P.noFile.slice(0, 20).join(', '))}${P.noFile.length > 20 ? '…' : ''}</p>`;
+    if ((P.errors || []).length) h += `<p style="color:#b3261e">Not saved: ${esc(P.errors.join('; '))}</p>`;
+    if (P.bad.length) h += `<p class="mut">Rows skipped: ${esc(P.bad.slice(0, 10).map(x => 'row ' + x.row + ' (' + x.why + ')').join(', '))}</p>`;
+    if (!CT.applied && P.fill.length) h += `<button class="pri" data-ct="apply">Apply to ${P.fill.length} files</button> `;
+  }
+  h += `<button data-ct="close" style="margin-top:10px">${CT.applied ? 'Close' : 'Cancel'}</button></div>`;
+  b.innerHTML = h;
+}
+const ctRows = () => CT.rows.map(r => { const o = {}; CT_F.forEach(([k]) => { const i = CT.map[k]; if (i != null && i !== '') o[k] = k.endsWith('Date') ? ctDate(r[i]) : String(r[i] == null ? '' : r[i]).trim(); }); return o; }).filter(o => o.chassis);
+document.addEventListener('change', async e => {
+  if (e.target.id === 'ctFile' && e.target.files[0]) run(async () => {
+    await xlsxLoad(); const f = e.target.files[0], wb = XLSX.read(await f.arrayBuffer());
+    const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, raw: true, defval: ''});
+    const hi = A.findIndex(r => r.some(c => CT_F[0][2].test(String(c)))); if (hi < 0) throw new Error('No chassis / VIN column found in this file');
+    const head = A[hi].map(x => String(x).trim()), map = {};
+    CT_F.forEach(([k, , re]) => { const i = head.findIndex((x, j) => re.test(x) && !Object.values(map).includes(j)); if (i >= 0) map[k] = i; });
+    CT = {step: 'map', name: f.name, head, rows: A.slice(hi + 1).filter(r => r.some(c => String(c).trim())), map}; ctRender();
+  });
+  if (e.target.dataset && e.target.dataset.ctmap) { const v = e.target.value; CT.map[e.target.dataset.ctmap] = v === '' ? null : Number(v); CT.res = null; ctRender(); }
+});
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-ct]'); if (!a || !CT) return; const k = a.dataset.ct;
+  if (k === 'close') { const done = CT.applied; ctClose(); if (done) $('refBtn').click(); }
+  if (k === 'preview') { if (CT.map.chassis == null) return toast('Choose the chassis column');
+    run(async () => { CT.res = await post('ctdmsUpload', {rows: ctRows(), dry: 1}); CT.applied = false; ctRender(); }); }
+  if (k === 'apply') run(async () => { CT.res = await post('ctdmsUpload', {rows: ctRows()}); CT.applied = true; ctRender(); toast(CT.res.done + ' files updated'); });
+});
+$('ctBtn').onclick = ctOpen;
+
 /* ---------- events ---------- */
 $('loginBtn').onclick = () => { const n = $('uname').value, p = $('pin').value.trim(); if (!n) return toast('Select your name'); if (!p) return toast('Enter your PIN'); try { localStorage.setItem('dflast', n); } catch (_) {} login(n, p); };
 $('pin').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').click(); };
@@ -2474,6 +2568,9 @@ $('list').onclick = async e => { if (e.target.closest('[data-act=findOld]')) ret
 $('viewer').onclick = e => { if (e.target.dataset.close || e.target === $('viewer')) { URL.revokeObjectURL($('viewer').dataset.url); $('viewer').classList.add('hide'); $('viewer').innerHTML = ''; } };
 $('fileIn').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) doUploads(f); };
 $('right').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.sec; if (k) { if (e.target.open) openSecs.add(k); else openSecs.delete(k); } }, true);
+// 5 Dec 2026: remember an opened / closed section the moment its title is tapped; the toggle event comes a moment later, and a
+// redraw in between (an auto-save finishing) used to close the section again
+$('right').addEventListener('click', e => { const sm = e.target.closest('summary'), dt = sm && sm.parentElement; const k = dt && dt.tagName === 'DETAILS' && dt.dataset.sec; if (k) { if (dt.open) openSecs.delete(k); else openSecs.add(k); } }, true);
 $('right').addEventListener('change', e => {
   const el = e.target, box = el.closest('[data-grid]');
   if (el.closest('[data-line]')) return asLater(400);
@@ -2510,6 +2607,12 @@ $('right').onclick = async e => {
   const act = b.dataset.act, d = curDeal();
   if (act === 'back') { delete $('right').dataset.form; if (await flushSave()) { cur = null; render(); } }
   else if (act === 'asRetry') autoSave();
+  else if (act === 'enqFind') run(() => enqLoad(''));
+  else if (act === 'enqSearch') run(() => enqLoad(($('enqQ') || {}).value || ''));
+  else if (act === 'enqLink') { const v = (document.querySelector('input[name=enqPick]:checked') || {}).value; if (!v) return toast('Select the enquiry first');
+    run(async () => { const r = await jsonp('dealEnqLink', {dealId: cur, enqId: v}); ENQ_LINKS[cur] = r.link; ENQ_PICK = null; render(); toast('Enquiry linked'); }); }
+  else if (act === 'enqUnlink') { if (!confirm('Remove the link? The enquiry goes back to open.')) return;
+    run(async () => { await jsonp('dealEnqLink', {dealId: cur, unlink: 1}); delete ENQ_LINKS[cur]; render(); toast('Link removed'); }); }
   else if (act === 'done' || act === 'undone') {
     const part = b.dataset.part, word = part === 'vas' ? 'EDP desk part' : 'billing part';
     if (act === 'done') { const p = part === 'vas' ? vasItems(d) : deskItems(d), need = deskOpen(d, part).map(x => x.lab);
