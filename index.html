@@ -241,7 +241,7 @@ details[open]>summary::after{content:"–"}
 /* ====== CONFIG: your Apps Script Web app URL ====== */
 const API = 'https://script.google.com/macros/s/AKfycbzXfD9Cc88ABMVRNXUP71AwsPGGTbUgVxCUOuYq7eyvQ6ZwwSjC4J9sd-V8XvT8WRnB8A/exec';
 
-const L = {SE:'Sales Executive',Customer:'Customer name',Mobile:'Mobile',Address:'Permanent address with PIN code',InsTenure:'Insurance tenure',RegState:'State of registration',RegNumberType:'Registration number',RTOCode:'Registration authority code',AuthConsent:"Customer's consent received through",MfgMonth:'Mfg. month',TempAddress:'Temporary address',Model:'Model',Variant:'Variant',Colour:'Colour',EW:'Extended warranty',Accessories:'Accessories',TGloss:'T-Gloss',Remarks:'Remarks',
+const L = {SE:'Sales Executive',Customer:'Customer name',Mobile:'Mobile',Address:'Permanent address with PIN code',InsTenure:'Insurance tenure',RegState:'State of registration',RegDistrict:'District of registration (Haryana)',RegNumberType:'Registration number',RTOCode:'Registration authority code',AuthConsent:"Customer's consent received through",MfgMonth:'Mfg. month',TempAddress:'Temporary address',Model:'Model',Variant:'Variant',Colour:'Colour',EW:'Extended warranty',Accessories:'Accessories',TGloss:'T-Gloss',Remarks:'Remarks',
   Relation:'S/o, D/o, W/o',DOB:'Date of birth',PAN:'PAN (type FORM60 if none)',Aadhaar:'Aadhaar number',LinkStatus:'PAN-Aadhaar link status',Email:'Email',GSTNo:'Customer GST no.',Usage:'Insurance type',RTOOffice:'Registration authority name',TL:'Team Leader name',SEName:'Sales Executive name',InsBy:'Insurance by',NomineeName:'Nominee name',NomineeAge:'Nominee age',NomineeRelation:'Nominee relation',
   ExShowroom:'Ex-showroom price',Discount:'Discount',EPCApplicable:'EPC applicable (1% of ex-showroom)',EWAmt:'Extended warranty',InsAmt:'Insurance amount',RegCharges:'Registration charges',AccAmt:'Accessories',TGlossAmt:'T-Gloss',Fastag:'Fastag',HSRPGarnish:'HSRP garnish',TsmileAmt:'T-Smile',OtherCharges:'Other charges',
   FinSource:'Finance type',Financier:'Name of financier',FinBranch:'Financier branch',LoanAmt:'Loan amount',NetDisbursed:'Net disbursed amount',FinManager:'Finance manager name',FinManagerMob:'Finance manager contact no.',
@@ -340,6 +340,9 @@ function rtoDocs(v){
   return k === 'Regular Number' ? ['Form 20','Form 21','Form 22','TRC','E-Receipt'] : k === 'Fancy Number' || k === 'Transfer Number' ? ['TRC','E-Receipt','Form 22'] : k === 'Temporary Registration' ? ['TRC','E-Receipt','Form 22'] : [];
 }
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// Haryana districts. EPC is not charged in the 9 outside the NCR (5 Dec 2026); Mahendragarh (Narnaul) is in the NCR.
+const HR_DISTRICTS = ['Ambala','Bhiwani','Charkhi Dadri','Faridabad','Fatehabad','Gurugram','Hansi','Hisar','Jhajjar','Jind','Kaithal','Karnal','Kurukshetra','Mahendragarh','Nuh','Palwal','Panchkula','Panipat','Rewari','Rohtak','Sirsa','Sonipat','Yamunanagar'];
+const EPC_NON_NCR = ['Ambala','Panchkula','Yamunanagar','Kurukshetra','Kaithal','Hisar','Hansi','Fatehabad','Sirsa'];
 const STATES = ['Haryana','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Delhi','Goa','Gujarat','Himachal Pradesh','Jammu & Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Other'];
 const SECTIONS = [
   {k:'cust',t:'Customer',f:[S('CustCat',['Individual','Corporate']),S('CustType',CUST_TYPES,{show:corp}),T('Customer',{lab:v => corp(v) ? 'Firm / company name' : ''}),S('RelType',['S/o Sh.','D/o Sh.','W/o Sh.'],{show:indiv}),T('RelName',{show:indiv}),
@@ -348,7 +351,7 @@ const SECTIONS = [
   {k:'pers',t:'Customer details',f:[D('DOB',{show:indiv}),T('PAN',{lab:v => corp(v) ? (v.CustType === 'Proprietorship Firm' ? "Proprietor's PAN" : 'Firm / company PAN') : ''}),T('Aadhaar',{t:'tel',show:v => indiv(v) || v.CustType === 'Proprietorship Firm',lab:v => v.CustType === 'Proprietorship Firm' ? "Proprietor's Aadhaar" : ''}),T('Email',{t:'email'}),T('GSTNo'),S('LinkStatus',['Linked','Not linked'],{show:v => !linkNA(v)})]},
   {k:'ins',t:'Insurance details',f:[S('InsBy',['Dealer','Customer self']),S('Usage',['Personal - White Board','Commercial - Yellow Board']),{k:'InsTenure',t:'select',of:tenures},T('NomineeName',{show:v => dlr(v) && indiv(v)}),N('NomineeAge',{show:v => dlr(v) && indiv(v)}),S('NomineeRelation',['Mother','Father','Spouse','Son','Daughter','Brother','Sister'],{show:v => dlr(v) && indiv(v)})]},
   {k:'prop'},   // insurance proposal: right after the insurance details
-  {k:'reg',t:'Registration details',f:[{k:'_regtype',t:'mirror'},S('RegState',STATES,{show:personal}),S('RegNumberType',['Regular Number','Transfer Number','Fancy Number'],{show:hry}),{k:'_temp',t:'note',show:v => personal(v) && !!v.RegState && v.RegState !== 'Haryana'},T('RTOOffice'),T('RTOCode')]},
+  {k:'reg',t:'Registration details',f:[{k:'_regtype',t:'mirror'},S('RegState',STATES,{show:personal}),S('RegNumberType',['Regular Number','Transfer Number','Fancy Number'],{show:hry}),S('RegDistrict',HR_DISTRICTS,{show:hry}),{k:'_temp',t:'note',show:v => personal(v) && !!v.RegState && v.RegState !== 'Haryana'},T('RTOOffice'),T('RTOCode')]},
   {k:'fin',t:'Finance',f:[S('FinSource',['No finance','Out-house','In-House']),{k:'Financier',t:'finlist',show:fin},T('FinBranch',{show:fin}),N('LoanAmt',{show:inh}),N('NetDisbursed',{show:fin}),T('FinManager',{show:inh}),T('FinManagerMob',{t:'tel',show:inh})]},
   {k:'exch',t:'Exchange',f:[S('Exchange',YN),T('ExOwner',{show:exc}),T('ExRelation',{show:exc}),T('ExModel',{show:exc}),T('ExYear',{show:exc}),T('ExChassis',{show:exc}),T('ExRegNo',{show:exc}),N('OldCarValue',{show:exc})]},
   {k:'pay'},
@@ -373,7 +376,7 @@ const SECTIONS = [
   {k:'ic',t:'Toyota i-Connect activation',desk:1,f:[D('IcActDate'),T('IcMobile',{t:'tel'})]},   // EDP desk, after delivery, models / grades that have it
   {k:'claims'}
 ];
-const CTL = ['CustCat','CustType','InsBy','FinSource','Exchange','DeliveryBy','Usage','RegState','Model','Variant','Colour','ExShowroom','Discount','PolicyAmt','RtoTax'];   // changing these shows or hides other fields
+const CTL = ['CustCat','CustType','InsBy','FinSource','Exchange','DeliveryBy','Usage','RegState','RegDistrict','Model','Variant','Colour','ExShowroom','Discount','PolicyAmt','RtoTax'];   // changing these shows or hides other fields
 const secOf = k => SECTIONS.find(s => s.k === k);
 const keysOf = k => secOf(k).f.map(f => f.k).filter(x => x[0] !== '_');
 const SALES_F = [].concat(keysOf('cust'), ['Model','Variant','Colour'], keysOf('pers'), keysOf('ins'), keysOf('reg'), keysOf('price'), keysOf('fin'), keysOf('exch'), keysOf('del'), keysOf('staff'));
@@ -430,8 +433,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '5 Dec 2026 (5)';
-const BACKEND_VER = '5 Dec 2026 c';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '5 Dec 2026 (6)';
+const BACKEND_VER = '5 Dec 2026 d';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -738,7 +741,7 @@ function epcCCn(v){
   if (/land cruiser|lc ?300/.test(t)) return 3300; if (/fortuner|legender|hilux/.test(t)) return 2800; if (/crysta/.test(t)) return 2400;
   return 0;
 }
-const epcReg = v => /^Personal/.test(v.Usage || '') && v.RegState === 'Haryana';   // not for commercial registrations
+const epcReg = v => /^Personal/.test(v.Usage || '') && v.RegState === 'Haryana' && !EPC_NON_NCR.includes(String(v.RegDistrict || '').trim());   // not in the 9 non-NCR districts   // not for commercial registrations
 const epcOn = v => v.DealKind === 'Transfer' ? false : v.InvoiceNo ? v.EPCApplicable === 'Yes' : epcCCn(v) > 2000 && epcReg(v);
 const noPan = v => (v.PAN || '').toUpperCase().replace(/\s/g, '') === 'FORM60';
 function calc(v){
@@ -1641,7 +1644,7 @@ function reqKeys(d){
   if (dlr(d)) need.push('InsTenure','InsAmt');
   if (dlr(d) && indiv(d)) need.push('NomineeName','NomineeAge','NomineeRelation');
   if (personal(d)) need.push('RegState');
-  if (hry(d)) need.push('RegNumberType');
+  if (hry(d)) need.push('RegNumberType','RegDistrict');
   if (fin(d)) need.push('Financier','FinBranch','NetDisbursed');
   if (inh(d)) need.push('LoanAmt','FinManager','FinManagerMob');
   if (exc(d)) need.push('ExOwner','ExRelation','ExModel','ExYear','ExChassis','ExRegNo','OldCarValue');
