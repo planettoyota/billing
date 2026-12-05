@@ -291,9 +291,9 @@ function deskOpen(d, part){
   const f = deskReq(d, part).filter(k => !String(d[k] || '').trim()).map(k => ({key: k, lab: L[k] || k}));
   const g = deskDocMiss(d, part).map(x => { const t = x.replace(/^Document: /, '');
     return {key: 'document: ' + (/^Accessories invoice \d/.test(t) ? 'accessories invoice copy' : /^Customer documents not verified/.test(t) ? 'customer documents not verified' : t), lab: x}; });
-  return f.concat(g).filter(x => !na[x.key]);
+  return f.concat(g).filter(x => !na[x.key] || IC_KEYS.includes(x.key));
 }
-const deskStar = (d, k) => !deskNA(d)[k] && isDeskRole() && deskReq(d, U.role === 'CLAIMS' ? 'vas' : U.role === 'BACKEND' ? 'billing' : '').concat(isOwner() ? deskReq(d, 'billing').concat(deskReq(d, 'vas')) : []).includes(k);
+const deskStar = (d, k) => (!deskNA(d)[k] || IC_KEYS.includes(k)) && isDeskRole() && deskReq(d, U.role === 'CLAIMS' ? 'vas' : U.role === 'BACKEND' ? 'billing' : '').concat(isOwner() ? deskReq(d, 'billing').concat(deskReq(d, 'vas')) : []).includes(k);
 // Haryana registration (and commercial): the RTO Disclaimer goes with the insurance proposal.
 const needsDisc = d => com(d) || hry(d);
 // field helpers: T text, N number, S select, D date, C checkbox. "show" hides a field until it applies.
@@ -433,8 +433,8 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '5 Dec 2026 (7)';
-const BACKEND_VER = '5 Dec 2026 e';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const APP_VERSION = '5 Dec 2026 (8)';
+const BACKEND_VER = '5 Dec 2026 f';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
@@ -527,7 +527,7 @@ const stockOk = d => /^Stock Tracker: (delivered|already delivered|back in stock
 const stockLine = d => d.StockSync ? `<br><span class="${stockOk(d) ? 'mut' : 'miss'}">${esc(d.StockSync)}${stockOk(d) ? '' : '. Tried again every hour.'}</span>` : '';
 function done(d){ return {pol: dlr(d) ? !!d.PolicyNo : d.InsBy === 'Customer self' ? docsOf(d.DealID).some(x => x.Type === 'Insurance policy') : null, rto: needsReg(d) ? !!d.RegNo : null, file: d.DeliveredAt ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
   ew: num(d.EWAmt) > 0 ? !!d.EWNo : null, acc: num(d.AccAmt) > 0 ? (linesOf(d.DealID, 'Accessories').some(l => l.No) || !!d.AccInvoiceNo) : null, tg: num(d.TGlossAmt) > 0 ? !!d.TGlossNo : null,
-  ts: num(d.TsmileAmt) > 0 ? !!d.TsNo : null, dn: d.InvoiceOK ? !!d.DnNo : null, ic: icDue(d) ? !!(d.IcActDate || naOf(d).IcActDate) : null,
+  ts: num(d.TsmileAmt) > 0 ? !!d.TsNo : null, dn: d.InvoiceOK ? !!d.DnNo : null, ic: icDue(d) ? !icOpen(d) : null,
   epc: num(d.EPC) > 0 && d.InvoiceNo ? !!d.EpcPrintedAt : null, finp: fin(d) && num(d.NetDisbursed) > 0 && d.InvoiceNo ? calc(d).finDue <= 0 : null}; }
 // What each person still has to do on a file: shown in the "Pending for me" tab.
 const nameKey = x => String(x || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -539,6 +539,9 @@ const naOf = d => { try { return JSON.parse(d.DeskNA || '{}'); } catch (_) { ret
 // i-Connect falls due once the CTDMS delivery note is made, or the car is delivered, whichever is first (5 Dec 2026)
 const icStart = d => { const ok = x => /^\d{4}-\d{2}-\d{2}$/.test(x), dl = String(d.DeliveredAt || '').slice(0, 10), dn = String(d.DnDate || '').slice(0, 10); return ok(dn) && (!ok(dl) || dn < dl) ? dn : ok(dl) ? dl : ''; };
 const icDue = d => d.Status !== 'Cancelled' && icApplies(d) && !!icStart(d);
+// i-Connect is mandatory wherever it applies: no N/A (5 Dec 2026).
+const IC_KEYS = ['IcActDate', 'IcMobile'];
+const icOpen = d => icDue(d) && !(d.IcActDate && /^\d{10}$/.test(String(d.IcMobile || '')));
 function icApplies(d){
   if (d.DealKind === 'Transfer') return false;
   const model = String(d.Model || '').toUpperCase(), vt = String(d.Variant || '').toUpperCase(), words = vt.split(/[^A-Z0-9]+/);
@@ -1157,7 +1160,7 @@ function partHtml(d, part, cover){
 function naHtml(d, part){
   const open = deskOpen(d, part), na = Object.entries(deskNA(d));
   return (open.length ? '<br><span class="mut">Required and still empty:</span> ' + open.map(x => esc(x.lab) +
-      (/customer documents not verified/.test(x.key) ? '' : ` <button data-act="na" data-part="${part}" data-key="${esc(x.key)}" title="Not applicable for this file">N/A</button>`)).join(' · ') : '') +
+      (/customer documents not verified/.test(x.key) || IC_KEYS.includes(x.key) ? '' : ` <button data-act="na" data-part="${part}" data-key="${esc(x.key)}" title="Not applicable for this file">N/A</button>`)).join(' · ') : '') +
     (na.length ? '<br><span class="mut">Marked not applicable:</span> ' + na.map(([k, v]) => `${esc(L[k] || k.replace(/^document: /, 'Document: '))} <span class="mut">(${esc(v)})</span> <button data-act="naUndo" data-part="${part}" data-key="${esc(k)}">Undo</button>`).join(' · ') : '');
 }
 // What sales charged the customer, next to what the desk has invoiced.
@@ -1675,7 +1678,7 @@ function completeMiss(d){
   if (c.finDue > 0) m.push('Payment pending from the financier ' + rs(c.finDue));
   if (num(d.EPC) > 0 && !d.EpcPrintedAt) m.push('EPC form not printed by the billing desk');
   if (!d.DeliveredAt) m.push('Delivery is not recorded');
-  else if (icApplies(d) && !d.IcActDate && !naOf(d).IcActDate) m.push('Toyota i-Connect not activated by the EDP desk');
+  else if (icOpen(d)) m.push('Toyota i-Connect not activated by the EDP desk');
   return m;
 }   // Delivery Challan, Billing Order Form, checklist: after the billing details are final
 function finalMiss(d){ return reqKeys(d).filter(k => LATE_REQ.includes(k) && (!String(d[k] || '').trim() || (['ExShowroom','InsAmt'].includes(k) && !num(d[k])))).map(k => L[k]); }
@@ -2045,7 +2048,7 @@ async function saveDeal(fields, msg){
 // left, and before moving to another file or closing the app. A value that is not complete yet (a 9-digit mobile)
 // waits on the screen until it is, and the bar at the top says so.
 const AS = {t: 0, busy: false, again: false, st: 'saved', msg: '', redraw: false};
-const DIGITS = {Mobile: 10, AuthMobile: 10, FinManagerMob: 10, DnMobile: 10, PIN: 6, DnPin: 6};
+const DIGITS = {Mobile: 10, AuthMobile: 10, FinManagerMob: 10, DnMobile: 10, IcMobile: 10, PIN: 6, DnPin: 6};
 // PAN as per the income tax format: the 4th letter is the holder type, and it must suit the customer type.
 const PAN_TYPE = {'Individual':'P','Proprietorship Firm':'P','Partnership Firm':'F','LLP':'F','Private Limited Company':'C','Public Limited Company':'C','Trust / Society / Others':'ABTLJGH'};
 function panProblem(m){
