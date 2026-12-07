@@ -152,6 +152,8 @@ details[open]>summary::after{content:"–"}
 .pg td,.pg th{border:1px solid #000;padding:.9mm 1.5mm;font-size:8.8pt;height:5.6mm}
 .bo td{height:5.05mm;padding:.4mm 1.5mm;font-size:8.3pt}.bo td:nth-child(odd){text-align:center;width:23%;white-space:nowrap}.bo td:nth-child(even){font-weight:700;width:27%}
 .bo .hd{font-weight:700;text-decoration:underline;text-align:center}
+.bo td{line-height:1.12}.bo td.sm{font-size:7.2pt}.bo td.cap.sm{font-size:7.6pt}
+.fit{transform-origin:top left}
 .kv.big td{font-size:10.5pt;height:8mm}.kv td:nth-child(odd){width:20%;background:#f2f2f2}.kv td:nth-child(even){width:30%;font-weight:700}
 .sig{display:flex;justify-content:space-between;gap:8mm;position:absolute;left:13mm;right:13mm;bottom:14mm;font-size:9.5pt}.sig.flow{position:static;margin-top:15mm}
 .sig div{flex:1;border-top:1px solid #000;padding-top:1.5mm;text-align:center}
@@ -433,7 +435,7 @@ let toastT;
 function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.add('hide'),ms||4000); }
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
-const APP_VERSION = '5 Dec 2026 (9)';
+const APP_VERSION = '7 Dec 2026 (1)';
 const BACKEND_VER = '5 Dec 2026 g';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
@@ -1329,9 +1331,19 @@ function boData(d){
     ['Branch Name', f ? d.FinBranch : ''], ['Manager Name', inh(d) ? d.FinManager : ''], ['Manager Mobile No.', inh(d) ? d.FinManagerMob : ''],
     ['#', 'New Car Details'], ['Model', d.Model], ['Variant', d.Variant], ['Chassis No.', chs(d)], ['Engine No.', d.EngineNo], ['Colour', d.Colour], ['Mfg. Month &amp; Year', mfgMY(d), 1],
     ['#', 'Exchange Details'], ['Owner Name', x ? d.ExOwner : ''], ['Relation', x ? d.ExRelation : ''], ['Old Vehicle Model', x ? d.ExModel : ''], ['Year', x ? d.ExYear : ''], ['Chassis No.', x ? d.ExChassis : ''], ['Regn. No.', x ? d.ExRegNo : '']];
-  return {c, ps, left, right};
+  return {c, ps, left, right, fp: boFin(d, c)};
 }
-function boHtml(d, c, ps, left, right){ return FORM._boTail(d, c, ps, left, right); }
+// Financier payment check on the Billing Order Form (7 Dec 2026): disbursement as per financier, received, balance, status
+function boFin(d, c){
+  if (!fin(d)) return {on: false, rows: [], status: 'No finance'};
+  const exp = num(d.NetDisbursed), got = c.finRecv, bal = Math.max(0, exp - got);
+  const status = d.FinFinalAt && exp > got ? 'Closed short: ' + inr(exp - got) + ' due from customer' : !got ? 'Pending' : got < exp ? 'Part received' : 'Received in full';
+  return {on: true, rows: finPaysOf(d.DealID), exp, got, bal, status};
+}
+// payment rows: as many as needed, at least 3, at most 10, so the form stays on one A4 page
+const boPayRows = ps => Math.min(10, Math.max(3, ps.length));
+const boSm = v => String(v == null ? '' : v).replace(/<[^>]+>/g, '').length > 34;   // long text is printed smaller
+function boHtml(d, c, ps, left, right, fp){ return FORM._boTail(d, c, ps, left, right, fp); }
 const LH = `<div class="lh"><div class="n">PLANET TOYOTA</div><div><b>Sanghi Autoplex Pvt. Ltd.</b></div><div>(Authorised Dealer TOYOTA Kirloskar Motor Pvt. Ltd.)</div><div><b>Singhana Road, Narnaul-123001 (Hr.)</b></div><div>Mob. : 7056662501 &nbsp; Email : info.sanghi@planettoyota.in</div><div>CIN No. U45100HR2024PTC124964</div></div>`;
 // compact letterhead for forms that need the room
 const LHS = `<div class="lh" style="padding-bottom:1mm;margin-bottom:1mm"><div class="n" style="font-size:16pt">PLANET TOYOTA</div><div><b>Sanghi Autoplex Pvt. Ltd.</b> (Authorised Dealer TOYOTA Kirloskar Motor Pvt. Ltd.), Singhana Road, Narnaul-123001 (Hr.)</div></div>`;
@@ -1387,29 +1399,35 @@ const FORM = {
     ]) + overlay(IMG.obf2, []);
   },
   bo(d){
-    const {c, ps, left, right} = boData(d);
-    return boHtml(d, c, ps, left, right);
+    const {c, ps, left, right, fp} = boData(d);
+    return boHtml(d, c, ps, left, right, fp);
   },
-  _boTail(d, c, ps, left, right){
+  _boTail(d, c, ps, left, right, fp){
+    const sm = v => boSm(v) ? ' class="sm"' : '';
     const rows = left.map((l, i) => { const r = right[i];
-      return `<tr><td>${l[0]}</td><td>${esc(l[1])}</td>` + (r[0] === '#' ? `<td colspan="2" class="hd">${r[1]}</td>` : `<td>${r[0]}</td><td${r[2] ? ' class="cap"' : ''}>${esc(r[1])}</td>`) + `</tr>`; }).join('');
+      return `<tr><td>${l[0]}</td><td${sm(l[1])}>${esc(l[1])}</td>` + (r[0] === '#' ? `<td colspan="2" class="hd">${r[1]}</td>` : `<td>${r[0]}</td><td class="${r[2] ? 'cap' : ''}${boSm(r[1]) ? ' sm' : ''}">${esc(r[1])}</td>`) + `</tr>`; }).join('');
     let pay = '';
-    for (let i = 0; i < 10; i++) { const p = ps[i] || {}; pay += `<tr><td>${i + 1}</td><td>${esc(inr(p.Amount))}</td><td style="text-align:center;font-weight:700">${esc(p.ReceiptNo)}</td><td>${esc(fd(p.Date))}</td></tr>`; }
+    for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay += `<tr><td>${i + 1}</td><td>${esc(inr(p.Amount))}</td><td style="text-align:center;font-weight:700">${esc(p.ReceiptNo)}</td><td>${esc(fd(p.Date))}</td></tr>`; }
     const cap = v => `class="cap">${esc(v)}`;
-    return `<div class="pg" style="padding-top:7mm"><table class="bo">
+    return `<div class="pg" style="padding-top:7mm"><div class="fit"><table class="bo">
       <tr><td colspan="4" style="text-align:center;font-weight:700;font-size:11pt;text-decoration:underline">PLANET TOYOTA, NARNAUL</td></tr>
       <tr><td colspan="4" style="text-align:center;font-weight:700;font-size:10pt;text-decoration:underline">BILLING ORDER FORM &nbsp;(${esc(d.DealID)})</td></tr>
       <tr><td><b>Customer GST No. if any :</b></td><td>${esc(d.GSTNo)}</td><td colspan="2" class="hd">Financier Name</td></tr>${rows}
       <tr><td><b>Payment Received</b></td><td style="text-align:center">Amount</td><td><b>Receipt No.</b></td><td style="text-align:center">Date</td></tr>${pay}
       <tr><td><b>TOTAL</b></td><td>${esc(inr(c.cash))}</td><td></td><td></td></tr>
       <tr><td><b>NET BALANCE</b></td><td colspan="3">${esc(inr(c.due) || (c.total ? '0' : ''))}</td></tr>
+      ${fp && fp.on ? `<tr><td><b>Financier Payment</b></td><td style="text-align:center">Amount</td><td><b>UTR / Ref. No.</b></td><td style="text-align:center">Date</td></tr>` +
+        (fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => `<tr><td>${p.Amount ? i + 1 : ''}</td><td>${esc(inr(p.Amount))}</td><td class="sm" style="text-align:center;font-weight:700">${esc(p.Ref)}</td><td>${esc(fd(p.Date))}</td></tr>`).join('') +
+        `<tr><td>Disbursement as per Financier</td><td>${esc(inr(fp.exp) || '0')}</td><td>Received from Financier</td><td>${esc(inr(fp.got) || '0')}</td></tr>
+         <tr><td>Balance from Financier</td><td>${esc(inr(fp.bal) || '0')}</td><td>Financier Payment Status</td><td class="sm">${esc(fp.status)}</td></tr>`
+        : `<tr><td><b>Financier Payment</b></td><td colspan="3">No finance</td></tr>`}
       <tr><td>Name</td><td colspan="3" ${cap(d.Customer)}</td></tr><tr><td>S/o D/o W/o</td><td colspan="3" ${cap(d.Relation)}</td></tr>
       <tr><td>Billing Address</td><td colspan="3" ${cap(addr(d))}</td></tr>
       <tr><td>Shipping Address</td><td colspan="3" ${cap(tempAddr(d))}</td></tr>
       <tr><td>Phone No.</td><td ${cap(d.Mobile)}</td><td>Date of Birth</td><td ${cap(fd(d.DOB))}</td></tr>
       <tr><td>Nominee Name</td><td ${cap(dlr(d) ? d.NomineeName : '')}</td><td>Age &amp; Relation</td><td ${cap(nomAR(d))}</td></tr>
       <tr><td>Email ID</td><td colspan="3" ${cap(d.Email)}</td></tr></table>
-      <table style="margin-top:-1px"><tr>${['Customer Signature','Sales Executive','Team Leader','GM - Sales','Accounts','DP'].map(x => `<td style="height:15mm;vertical-align:bottom;text-align:center;font-weight:700;width:16.66%">${x}</td>`).join('')}</tr></table></div>`;
+      <table style="margin-top:-1px"><tr>${['Customer Signature','Sales Executive','Team Leader','GM - Sales','Accounts','DP'].map(x => `<td style="height:15mm;vertical-align:bottom;text-align:center;font-weight:700;width:16.66%">${x}</td>`).join('')}</tr></table></div></div>`;
   },
   consent(d){
     const hyp = fin(d) ? (d.Financier || '') : 'SELF', self = d.InsBy === 'Customer self', use = com(d) ? 'commercial' : 'personal', kind = regKind(d);
@@ -1691,6 +1709,20 @@ function missingForPrint(d, submit, keys){   // submit = true adds what is neede
   const vc = !submit && keys.includes('consent') && !d.Chassis ? ['Chassis (needed for the consent)'] : [];
   return early.concat(insWait ? ['Final insurance amount from the billing desk'] : [], late, veh, vc, submit ? missing(d).map(t => 'Document: ' + t) : []);
 }
+// A form that would run past one A4 page is shrunk to fit it (7 Dec 2026). The print area is laid out off screen to measure it.
+function fitPages(P){
+  const fits = [...P.querySelectorAll('.fit')];
+  if (!fits.length) return;
+  const old = P.getAttribute('style') || '';
+  P.setAttribute('style', 'display:block;position:absolute;left:-10000px;top:0;visibility:hidden');
+  fits.forEach(f => {
+    f.style.zoom = '';
+    const pg = f.parentElement, cs = getComputedStyle(pg);
+    const room = pg.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), need = f.scrollHeight;
+    if (need > room && need > 0) f.style.zoom = String(Math.max(0.6, Math.floor(room / need * 1000) / 1000));
+  });
+  P.setAttribute('style', old);
+}
 async function printForms(d, keys){
   if (!keys.length) return toast('Select at least one form');
   await flushSave();
@@ -1700,6 +1732,7 @@ async function printForms(d, keys){
   const pd = forPrint(d);
   P.innerHTML = keys.filter(k => (k !== 'rcpt' || auth(d)) && (k !== 'gp' || d.DeliveredAt) && (k !== 'war' || ewTaken(d)) && (k !== 'noew' || !ewTaken(d))).map(k => FORM[k](pd)).join('');
   await Promise.all([...P.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : 0));
+  fitPages(P);
   window.print();
   lastUse = Date.now();   // the print window does not count as idle time
 }
@@ -1915,24 +1948,30 @@ function invoiceDef(d, x){
     ]};
 }
 function boDef(d){
-  const {c, ps, left, right} = boData(d), b = v => /<b>/.test(v);
-  const cell = (t, o) => Object.assign({text: unH(t)}, o || {});
+  const {c, ps, left, right, fp} = boData(d), b = v => /<b>/.test(v);
+  const cell = (t, o) => Object.assign({text: unH(t)}, boSm(t) ? {fontSize: 6.8} : {}, o || {});
   const rows = left.map((l, i) => { const r = right[i];
     return [cell(l[0], {bold: b(l[0])}), cell(l[1])].concat(r[0] === '#' ? [cell(r[1], {colSpan: 2, bold: true, alignment: 'center', decoration: 'underline'}), {}] : [cell(r[0]), cell(r[1], {bold: true})]); });
-  const pay = []; for (let i = 0; i < 10; i++) { const p = ps[i] || {}; pay.push([cell(String(i + 1)), cell(inr(p.Amount)), cell(p.ReceiptNo, {bold: true, alignment: 'center'}), cell(fd(p.Date))]); }
+  const pay = []; for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay.push([cell(String(i + 1)), cell(inr(p.Amount)), cell(p.ReceiptNo, {bold: true, alignment: 'center'}), cell(fd(p.Date))]); }
   const full = (a, v, bold) => [cell(a, {bold: !!bold}), cell(v, {colSpan: 3, bold: true}), {}, {}];
-  return {pageSize: 'A4', pageMargins: [MM(12), MM(10), MM(12), MM(10)], defaultStyle: {font: 'Roboto', fontSize: 8.5},
+  const finRows = fp.on ? [[cell('Financier Payment', {bold: true}), cell('Amount', {alignment: 'center'}), cell('UTR / Ref. No.', {bold: true}), cell('Date', {alignment: 'center'})]]
+      .concat((fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => [cell(p.Amount ? String(i + 1) : ''), cell(inr(p.Amount)), cell(p.Ref, {bold: true, alignment: 'center'}), cell(fd(p.Date))]),
+        [[cell('Disbursement as per Financier'), cell(inr(fp.exp) || '0', {bold: true}), cell('Received from Financier'), cell(inr(fp.got) || '0', {bold: true})],
+         [cell('Balance from Financier'), cell(inr(fp.bal) || '0', {bold: true}), cell('Financier Payment Status'), cell(fp.status, {bold: true})]])
+    : [[cell('Financier Payment', {bold: true}), cell('No finance', {colSpan: 3, bold: true}), {}, {}]];
+  const tight = {hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingTop: () => 1.6, paddingBottom: () => 1.6, paddingLeft: () => 3, paddingRight: () => 3};
+  return {pageSize: 'A4', pageMargins: [MM(12), MM(8), MM(12), MM(8)], defaultStyle: {font: 'Roboto', fontSize: 8},
     info: {title: 'Billing Order Form ' + d.DealID, author: 'Sanghi Autoplex Pvt. Ltd.'},
     content: [{table: {widths: ['25%', '25%', '25%', '25%'], body: [
       [cell('PLANET TOYOTA, NARNAUL', {colSpan: 4, bold: true, fontSize: 11, alignment: 'center', decoration: 'underline'}), {}, {}, {}],
       [cell('BILLING ORDER FORM  (' + d.DealID + ')', {colSpan: 4, bold: true, fontSize: 10, alignment: 'center', decoration: 'underline'}), {}, {}, {}],
       [cell('Customer GST No. if any :', {bold: true}), cell(d.GSTNo || ''), cell('Financier Name', {colSpan: 2, bold: true, alignment: 'center', decoration: 'underline'}), {}]]
       .concat(rows, [[cell('Payment Received', {bold: true}), cell('Amount', {alignment: 'center'}), cell('Receipt No.', {bold: true}), cell('Date', {alignment: 'center'})]], pay,
-        [[cell('TOTAL', {bold: true}), cell(inr(c.cash)), cell(''), cell('')], full('NET BALANCE', inr(c.due) || (c.total ? '0' : ''), 1),
-         full('Name', String(d.Customer || '').toUpperCase()), full('S/o D/o W/o', String(d.Relation || '').toUpperCase()), full('Billing Address', unH(addr(d)).toUpperCase()), full('Shipping Address', unH(tempAddr(d)).toUpperCase()),
+        [[cell('TOTAL', {bold: true}), cell(inr(c.cash)), cell(''), cell('')], full('NET BALANCE', inr(c.due) || (c.total ? '0' : ''), 1)], finRows,
+        [full('Name', String(d.Customer || '').toUpperCase()), full('S/o D/o W/o', String(d.Relation || '').toUpperCase()), full('Billing Address', unH(addr(d)).toUpperCase()), full('Shipping Address', unH(tempAddr(d)).toUpperCase()),
          [cell('Phone No.'), cell(d.Mobile, {bold: true}), cell('Date of Birth'), cell(fd(d.DOB), {bold: true})],
-         [cell('Nominee Name'), cell(dlr(d) ? String(d.NomineeName || '').toUpperCase() : '', {bold: true}), cell('Age & Relation'), cell(unH(nomAR(d)), {bold: true})], full('Email ID', d.Email || '')])}, layout: thin},
-      {table: {widths: ['*', '*', '*', '*', '*', '*'], heights: [MM(15)], body: [['Customer Signature', 'Sales Executive', 'Team Leader', 'GM - Sales', 'Accounts', 'DP'].map(t => ({text: t, bold: true, alignment: 'center', margin: [0, MM(10), 0, 0]}))]}, layout: thin}]};
+         [cell('Nominee Name'), cell(dlr(d) ? String(d.NomineeName || '').toUpperCase() : '', {bold: true}), cell('Age & Relation'), cell(unH(nomAR(d)), {bold: true})], full('Email ID', d.Email || '')])}, layout: tight},
+      {table: {widths: ['*', '*', '*', '*', '*', '*'], heights: [MM(13)], body: [['Customer Signature', 'Sales Executive', 'Team Leader', 'GM - Sales', 'Accounts', 'DP'].map(t => ({text: t, bold: true, alignment: 'center', margin: [0, MM(10), 0, 0]}))]}, layout: thin}]};
 }
 async function invoicePdfs(d){
   await pdfLibs();
