@@ -1565,7 +1565,7 @@ const FORM = {
         ${row('Invoice no.', d.InvoiceNo)}${row('Payment status', calc(d).status)}${row('Vehicle taken by', auth(d) ? d.AuthName + ' (authorised person), ' + d.AuthIdType + ' ' + d.AuthIdNo : 'Customer self')}</table>
       ${d.OverrideNote ? `<p style="margin-top:4mm"><b>Note:</b> ${esc(d.OverrideNote)}</p>` : ''}
       <p style="margin-top:6mm">The security guard must match the chassis number on the vehicle with this pass before letting the vehicle out, and keep this pass.</p>
-      <div class="sig"><div>Billing desk</div><div>Manager Sales</div><div>Security guard<br>Out time:</div></div></div>`;
+      <div class="sig"><div>Customer</div><div>Manager Sales</div><div>Security guard<br>Out time:</div></div></div>`;
   },
   dc(d){
     const ln = (a, v, b, w) => `<div class="ln"><span>${a}</span>${fl(v)}${b ? `<span>${b}</span>${fl(w)}` : ''}</div>`;
