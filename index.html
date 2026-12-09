@@ -48,6 +48,7 @@ header button.new{background:#fff;color:var(--red);font-weight:700}
 .item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
 .item.sel{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
 .item .top{display:flex;justify-content:space-between;gap:8px}
+.item .ref{font-size:13px;color:#374151;margin-top:2px}.item .ref a,.dhead .sub a{color:inherit;text-decoration:none;border-bottom:1px dotted #9ca3af}.ref .invn,.dhead .invn{color:var(--ink)}
 .item .nm{font-weight:600}.item .sub{color:var(--mut);font-size:13px}.item .chs{font:12px/1.3 ui-monospace,Menlo,Consolas,monospace;color:#374151;margin-top:1px}.item .arc{font:600 11px/1 inherit;color:#475467;background:#f2f4f7;border-radius:6px;padding:2px 6px;margin-left:6px}
 .chip.warn{background:#fff4e0;color:#9a5800}.chip.bad{background:#fdecee;color:#b3261e}
 .care .psfchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.care h4{margin:14px 0 6px}
@@ -262,6 +263,52 @@ details[open]>summary::after{content:"–"}
   #dash .wks{grid-template-columns:1fr 1fr}#dash .stg.wk{display:block;padding:11px 12px}#dash .stg.wk .n{font-size:24px}
   #dash .dsp{grid-template-columns:1fr}
   #dash .hm{display:none}#dash td{padding:11px 6px}#dash th{padding:0 6px 10px}
+}
+/* ---------- Phone layout (10 Dec 2026) ---------- */
+#mBk,#mRef,#mNav,#mFoot{display:none}
+#mMore{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:flex-end}
+#mMore.hide{display:none}
+#mMore .sheet{background:#fff;width:100%;border-radius:16px 16px 0 0;padding:10px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+#mMore button{text-align:left;padding:14px;font-size:16px;border-radius:12px}#mMore .out{color:var(--red);font-weight:600}#mMore .cx{text-align:center;color:var(--mut)}
+@media (max-width:699px){
+  input,select,textarea{font-size:16px!important;min-height:46px}
+  label{font-size:13px}
+  input[type=checkbox]{width:22px;height:22px;min-height:0;vertical-align:-5px}
+  .grid{grid-template-columns:1fr!important}
+  header{padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top));min-height:52px;overflow:visible}
+  header>button{display:none!important}
+  header b{font-size:17px;min-width:0}
+  header #mRef{display:inline-flex!important;width:40px;height:40px;align-items:center;justify-content:center;font-size:20px;padding:0;border-radius:99px;flex:0 0 auto}
+  body.mfile header #mBk{display:inline-flex!important;width:40px;height:40px;font-size:26px;padding:0 0 4px;border-radius:99px;align-items:center;justify-content:center;flex:0 0 auto}
+  body.mfile header #who{display:none}
+  #hdrFile{font-size:12.5px;font-weight:500;opacity:.9}
+  .dhead .back{display:none}
+  .dhead h2{font-size:20px}
+  #mNav{position:fixed;left:0;right:0;bottom:0;z-index:8;background:#fff;border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  #mNav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:var(--mut);padding:4px 0;border-radius:0}
+  #mNav button span{font-size:21px;line-height:1;height:30px;display:flex;align-items:center}
+  #mNav button.on{color:var(--ink);font-weight:600}
+  #mNav button.nw{color:var(--red);font-weight:600}
+  #mNav button.nw span{background:var(--red);color:#fff;width:44px;border-radius:99px;justify-content:center;font-size:22px;font-weight:700}
+  #left{padding-bottom:90px}
+  body.mfile #mNav{display:none}
+  body.mfile.mfoot #mFoot{display:block;position:fixed;left:0;right:0;bottom:0;z-index:9;background:#fff;border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px rgba(0,0,0,.06)}
+  #mFoot button{width:100%;background:var(--red);color:#fff;border:0;border-radius:12px;padding:12px 14px;font-weight:600;font-size:15px;text-align:left;display:flex;justify-content:space-between;align-items:center}
+  #mFoot button small{font-weight:400;opacity:.9;font-size:12px;display:block}
+  #mFoot button.done{background:var(--ok)}
+  #right{padding-bottom:110px}
+  body.mfoot [data-act=create]{display:none}
+  .mcnt{font-size:12px;font-weight:600;border-radius:99px;padding:3px 9px;white-space:nowrap}
+  .mcnt.todo{background:var(--pdbg);color:var(--pd)}.mcnt.ok{background:var(--okbg);color:var(--ok)}
+  details.card.mtodo{border-left:4px solid #f0b429}details.card.mok{border-left:4px solid #22a35a}
+  .mreq input,.mreq select,.mreq textarea{border-color:#f0b429;background:#fffbeb}
+  #mProg{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
+  #mProg .r1{display:flex;justify-content:space-between;gap:8px}
+  #mProg .bar{height:8px;border-radius:4px;background:#e5e7eb;margin:7px 0 2px;overflow:hidden}#mProg .bar i{display:block;height:100%;background:#22a35a;border-radius:4px}
+  #mProg b{font-size:15px}
+  .filters{flex-direction:column}#seF{max-width:none!important}
+  .item{padding:12px 14px}
+  #right button{min-height:40px}
 }
 </style>
 </head>
@@ -943,6 +990,9 @@ function ageBadge(d){
   const a = age(d);
   return `<span class="bdg ${a === 0 ? 'g' : a < 3 ? 'a' : 'r'}">${a === 0 ? 'Today' : a + (a === 1 ? ' day' : ' days')}</span>`;
 }
+// File number until the invoice is made, then the invoice number (9 Dec 2026); the customer's mobile beside it, tap to call.
+const mobFmt = m => { const x = String(m || '').replace(/\D/g, ''); return x.length === 10 ? x.slice(0, 5) + ' ' + x.slice(5) : String(m || ''); };
+const refNo = d => d.InvoiceNo ? `<b class="invn">Invoice ${esc(d.InvoiceNo)}</b>` : `File ${esc(d.DealID)}`;
 function cardHtml(d){
   const st = stagesOf(d), ci = st.findIndex(s => s[1] !== 'ok'), mine = pendFor(d), pst = calc(d).status;
   let nxt;
@@ -953,7 +1003,8 @@ function cardHtml(d){
   return `<div class="item ${d.DealID === cur ? 'sel' : ''}" data-id="${esc(d.DealID)}">
     <div class="top"><div style="min-width:0"><div class="nm">${esc(d.Customer)}</div>
       <div class="sub">${d.DealKind === 'Transfer' ? '<b>Stock transfer</b> · ' : ''}${esc(shortVeh(d))} · ${esc(d.SE)}${d._arch ? '<span class="arc">Archived</span>' : ''}</div>
-      <div class="chs">${chs(d) ? 'Chassis ' + esc(chs(d)) : '<span class="mut">No vehicle picked yet</span>'}</div></div>
+      <div class="chs">${chs(d) ? 'Chassis ' + esc(chs(d)) : '<span class="mut">No vehicle picked yet</span>'}</div>
+      <div class="ref">${refNo(d)}${d.Mobile ? ` · <a href="tel:${esc(d.Mobile)}" onclick="event.stopPropagation()">${esc(mobFmt(d.Mobile))}</a>` : ''}</div></div>
       <div>${ageBadge(d)}<div class="pay">${d.DealKind === 'Transfer' ? '' : pst === 'Full received' ? 'Paid in full' : pst === 'Less received' ? 'Part paid' : 'No payment'}</div></div></div>
     <div class="sbar">${st.map(s => `<i class="${s[1]}"></i>`).join('')}</div>
     <div class="slab">${st.map((s, i) => i === ci ? `<b>${s[0]}</b>` : `<span>${s[0]}</span>`).join('')}</div>
@@ -1071,7 +1122,7 @@ function renderDetail(){
   if (d.DealKind === 'Transfer') { const same = R.dataset.deal === d.DealID, t0 = same ? R.scrollTop : 0, typed = same ? snapForm(R) : null; R.innerHTML = transferHtml(d); if (typed) putForm(R, typed); R.dataset.deal = d.DealID; VIEW.id = d.DealID; VIEW.base = Object.assign({}, d); R.scrollTop = t0; return; }
   const open = d.Status === 'Open', top = R.scrollTop;
   let h = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div>
-    <h2>${esc(d.Customer)}</h2><div class="sub">${esc(d.DealID)} · ${esc(d.SE)} · ${esc(stText(d.Status))} · opened ${esc(d.CreatedAt)}</div></div></div>`;
+    <h2>${esc(d.Customer)}</h2><div class="sub">${refNo(d)}${d.Mobile ? ` · <a href="tel:${esc(d.Mobile)}">${esc(mobFmt(d.Mobile))}</a>` : ''} · ${esc(d.SE)} · ${esc(stText(d.Status))} · opened ${esc(d.CreatedAt)}</div></div></div>`;
   if (!['PSF','CLAIMS'].includes(U.role) && d.Status !== 'Cancelled') h += `<div style="margin:-4px 0 10px"><button class="sm" data-act="anotherVeh">+ Another vehicle for this customer</button></div>`;
   if (SECTIONS.some(s => s.f && s.f.some(f => f.k[0] !== '_' && !f.ro && canEdit(f.k, d)))) h += `<div id="asBar" class="asbar">${asText()}</div>`;
   if (deskOnly() && withSales(d)) h += `<div class="sum"><b>With sales: not submitted yet.</b> You can view this file. It opens for your work after ${esc(d.SE || 'sales')} submits it to billing.</div>`;
@@ -2111,6 +2162,7 @@ async function load0(){
   $('seF').classList.toggle('hide', U.role === 'SE');   // a Team Leader can filter by his team's people
   render();
   $('dashBtn').classList.toggle('hide', !canDash());
+  mobDeco();
   if ($('dash') && !$('dash').classList.contains('hide')) $('dash').innerHTML = dashHtml();
   // opened from the Staff Portal's "pending financier payment" card: …/billing/#file=PT-2611-0001 opens that file
   const hf = /[#&]file=([\w-]+)/.exec(location.hash || '');
@@ -2786,6 +2838,92 @@ function openDash(){ let D = $('dash'); if (!D) { D = document.createElement('di
     if (op) { if (!(await flushSave())) return; D.classList.add('hide'); cur = op.dataset.open; if (!inTab(curDeal(), tab)) tab = 'all'; $('right').scrollTop = 0; render(); }
   }; }
   D.innerHTML = dashHtml(); D.classList.remove('hide'); D.scrollTop = 0; }
+/* ---------- Phone layout (10 Dec 2026): buttons in a bottom bar, what is left per section, the next thing to fill ---------- */
+const MOBQ = matchMedia('(max-width:699px)');
+function mobSetup(){
+  if ($('mNav')) return;
+  const h = document.querySelector('header');
+  const bk = document.createElement('button'); bk.id = 'mBk'; bk.type = 'button'; bk.setAttribute('aria-label', 'Back'); bk.textContent = '‹';
+  bk.onclick = () => { const b = $('right').querySelector('[data-act=back]'); if (b) b.click(); };
+  h.insertBefore(bk, h.firstChild);
+  const rf = document.createElement('button'); rf.id = 'mRef'; rf.type = 'button'; rf.setAttribute('aria-label', 'Refresh'); rf.textContent = '⟳'; rf.onclick = () => $('refBtn').click(); h.appendChild(rf);
+  const n = document.createElement('nav'); n.id = 'mNav';
+  n.innerHTML = '<button data-m="files" class="on"><span>☰</span>Files</button><button class="nw" data-m="new"><span>+</span>New file</button><button data-m="dash"><span>▥</span>Dashboard</button><button data-m="stock"><span>▦</span>Stock</button><button data-m="more"><span>⋯</span>More</button>';
+  document.body.appendChild(n);
+  n.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m;
+    if (m === 'files') { if ($('dash')) $('dash').classList.add('hide'); $('left').scrollTop = 0; }
+    else if (m === 'new') $('newBtn').click(); else if (m === 'dash') $('dashBtn').click(); else if (m === 'stock') $('stockBtn').click(); else if (m === 'more') mobMore(); };
+  const f = document.createElement('div'); f.id = 'mFoot'; f.innerHTML = '<button type="button"></button>'; document.body.appendChild(f);
+  try { MOBQ.addEventListener('change', () => mobDeco()); } catch (_) {}
+  new MutationObserver(() => { clearTimeout(mobSetup.t); mobSetup.t = setTimeout(mobDeco, 40); }).observe($('right'), {childList: true});
+  $('right').addEventListener('input', () => { clearTimeout(mobSetup.t); mobSetup.t = setTimeout(mobDeco, 250); });
+  $('right').addEventListener('change', () => { clearTimeout(mobSetup.t); mobSetup.t = setTimeout(mobDeco, 60); });
+}
+// "More": the header buttons this login has (stock transfer, CTDMS upload, …) and Logout, in a sheet from the bottom
+function mobMore(){
+  let M = $('mMore'); if (!M) { M = document.createElement('div'); M.id = 'mMore'; document.body.appendChild(M);
+    M.onclick = e => { const b = e.target.closest('[data-id]'); M.classList.add('hide'); if (b) $(b.dataset.id).click(); }; }
+  const ids = ['trBtn','ctBtn','icBtn','waBtn'].filter(i => !$(i).classList.contains('hide'));
+  M.innerHTML = `<div class="sheet">${ids.map(i => `<button data-id="${i}">${esc($(i).textContent)}</button>`).join('')}<button data-id="outBtn" class="out">Logout</button><button class="cx">Close</button></div>`;
+  M.classList.remove('hide');
+}
+// required fields still empty, per section, read from the boxes on the screen (so it follows the typing)
+function mobLeft(d){
+  const R = $('right'), need = new Set(reqKeys(d)), out = [];
+  const val = k => { const e = R.querySelector('[data-k="' + k + '"]'); return e && !e.disabled && e.type !== 'checkbox' ? String(e.value || '').trim() : String(d[k] || '').trim(); };
+  SECTIONS.forEach(s => {
+    if (!s.f) return;
+    const el = R.querySelector('details[data-sec="' + s.k + '"]'); if (!el) return;
+    const keys = s.f.map(x => x.k).filter(k => k && k[0] !== '_' && k !== 'RelType' && k !== 'RelName');
+    const req = keys.filter(k => need.has(k));
+    const left = req.filter(k => !val(k));
+    if (s.f.some(x => x.k === 'RelType') && need.has('Relation')) { req.push('Relation'); if (!((val('RelType') && val('RelName')) || (!R.querySelector('[data-k=RelType]') && String(d.Relation || '').trim()))) left.push('Relation'); }
+    out.push({k: s.k, t: s.t, req: req.length, left, el});
+  });
+  return out;
+}
+function mobDeco(){
+  if (!$('mNav')) return;
+  const d = curDeal(), R = $('right'), F = $('mFoot'), b = F.querySelector('button');
+  const inFile = !!(d && R.classList.contains('open')), form = !d && !!R.dataset.form;
+  document.body.classList.toggle('mfile', inFile || form);
+  document.body.classList.remove('mfoot');
+  if (!MOBQ.matches) { R.querySelectorAll('.mcnt,#mProg').forEach(x => x.remove()); R.querySelectorAll('.mtodo,.mok').forEach(x => x.classList.remove('mtodo', 'mok')); R.querySelectorAll('.mreq').forEach(x => x.classList.remove('mreq')); return; }
+  $('mNav').querySelector('[data-m=dash]').classList.toggle('hide', $('dashBtn').classList.contains('hide'));
+  if (form) {
+    const c = R.querySelector('[data-act=create]');
+    if (c) { document.body.classList.add('mfoot'); b.className = ''; b.innerHTML = `<span><small>Customer and vehicle</small>${esc(c.textContent)}</span><span>›</span>`; b.onclick = () => c.click(); }
+    return;
+  }
+  if (!inFile) return;
+  R.querySelectorAll('.mcnt').forEach(x => x.remove());
+  R.querySelectorAll('.mtodo,.mok').forEach(x => x.classList.remove('mtodo', 'mok'));
+  R.querySelectorAll('.mreq').forEach(x => x.classList.remove('mreq'));
+  if (d.DealKind === 'Transfer' || d.Status !== 'Open') { const p = $('mProg'); if (p) p.remove(); return; }
+  const st = mobLeft(d); let tot = 0, ok = 0;
+  st.forEach(s => {
+    tot += s.req; ok += s.req - s.left.length;
+    if (!s.req) return;
+    const c = document.createElement('span'); c.className = 'mcnt ' + (s.left.length ? 'todo' : 'ok'); c.textContent = s.left.length ? s.left.length + ' to fill' : '✓ Done';
+    const sm = s.el.querySelector('summary'); sm.appendChild(c);
+    s.el.classList.add(s.left.length ? 'mtodo' : 'mok');
+    s.left.forEach(k => (k === 'Relation' ? ['RelType', 'RelName'] : [k]).forEach(kk => { const i = s.el.querySelector('[data-k="' + kk + '"]'); const l = i && i.closest('label'); if (l && !String(i.value || '').trim()) l.classList.add('mreq'); }));
+  });
+  let p = $('mProg');
+  if (tot) {
+    if (!p) { p = document.createElement('div'); p.id = 'mProg'; const nb = R.querySelector('.nsb'), hd = R.querySelector('.dhead'); (nb || hd) && (nb || hd).after(p); }
+    const miss = missing(d).length;
+    p.innerHTML = `<div class="r1"><span><b>${ok} of ${tot}</b> details filled</span><span class="mut">${miss ? miss + ' document' + (miss > 1 ? 's' : '') + ' to upload' : 'Documents complete'}</span></div><div class="bar"><i style="width:${Math.round(ok / tot * 100)}%"></i></div>`;
+  } else if (p) p.remove();
+  // the bottom button: only while sales still fills the file
+  const first = st.find(s => s.left.length), sub = R.querySelector('[data-act=submit]');
+  if (!R.querySelector('#asBar') || d.SubmittedAt || d.InvoiceOK || (!first && !sub)) return;
+  document.body.classList.add('mfoot');
+  if (first) { b.className = ''; b.innerHTML = `<span><small>Next to fill</small>${esc(first.t)}</span><span>${first.left.length} left ›</span>`;
+    b.onclick = () => { first.el.open = true; openSecs.add(first.k); mobDeco(); const l = first.el.querySelector('.mreq'); first.el.scrollIntoView({block: 'start'}); const i = l && l.querySelector('input,select,textarea'); if (i) setTimeout(() => i.focus(), 250); }; }
+  else { b.className = 'done'; b.innerHTML = '<span><small>All details filled</small>Submit to billing</span><span>›</span>'; b.onclick = () => { const s = R.querySelector('[data-act=submit]'); if (s) { s.scrollIntoView({block: 'center'}); s.focus(); } }; }
+}
+mobSetup();
 $('stockBtn').onclick = openStock;
 $('dashBtn').onclick = openDash;
 let DEALERS = [];
