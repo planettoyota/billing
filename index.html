@@ -993,6 +993,7 @@ function renderDetail(){
   const open = d.Status === 'Open', top = R.scrollTop;
   let h = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div>
     <h2>${esc(d.Customer)}</h2><div class="sub">${esc(d.DealID)} · ${esc(d.SE)} · ${esc(stText(d.Status))} · opened ${esc(d.CreatedAt)}</div></div></div>`;
+  if (!['PSF','CLAIMS'].includes(U.role) && d.Status !== 'Cancelled') h += `<div style="margin:-4px 0 10px"><button class="sm" data-act="anotherVeh">+ Another vehicle for this customer</button></div>`;
   if (SECTIONS.some(s => s.f && s.f.some(f => f.k[0] !== '_' && !f.ro && canEdit(f.k, d)))) h += `<div id="asBar" class="asbar">${asText()}</div>`;
   if (deskOnly() && withSales(d)) h += `<div class="sum"><b>With sales: not submitted yet.</b> You can view this file. It opens for your work after ${esc(d.SE || 'sales')} submits it to billing.</div>`;
   h += nextBanner(d);
@@ -2355,13 +2356,29 @@ function tfInvForm(d, v){
     <label>State name &amp; code<select id="invState">${INV_STATES.map(o => `<option value="${o}" ${o === st ? 'selected' : ''}>${o.toUpperCase()} (${GST_CODE[o]})</option>`).join('')}</select></label></div>
     <button class="pri" data-act="invPrev">Preview invoice</button>${v.no ? ' <button data-act="invCancel">Cancel</button>' : ''}`;
 }
-function newDealForm(){
+// 9 Dec 2026: a customer who bought before, or takes more than one vehicle: the details and KYC documents of an earlier
+// file are copied, so nothing is typed or uploaded twice. pre = {fill, copyFrom}
+let NEW_COPY = null, CUST_HITS = null, CUST_Q = '';
+function newDealForm(pre){
   cur = null; render();
+  NEW_COPY = pre && pre.copyFrom ? pre.copyFrom : null; CUST_HITS = null; CUST_Q = '';
   const R = $('right');
   R.classList.add('open'); R.dataset.form = 'deal';
-  R.innerHTML = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div><h2>New billing file</h2></div></div>
-    <div class="card" id="newCard">${grid('new', {}, null)}
+  R.innerHTML = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div><h2>New billing file</h2>${NEW_COPY ? `<div class="sub">Another vehicle for this customer · details and documents from ${esc(NEW_COPY)}</div>` : ''}</div></div>
+    <div class="card" id="newCard">${grid('new', (pre && pre.fill) || {}, null)}<div id="custHit">${custHitHtml()}</div>
     <button class="pri" data-act="create">Open file</button></div>`;
+}
+function custHitHtml(){
+  if (NEW_COPY) return `<div class="sum">Customer details and KYC documents (Aadhaar, PAN, GST…) will be copied from file <b>${esc(NEW_COPY)}</b>. Only the vehicle is new. <button type="button" class="sm" data-act="custNoCopy">Do not copy</button></div>`;
+  if (!CUST_HITS || !CUST_HITS.length) return '';
+  return `<div class="sum"><b>This customer has bought from us before.</b> Copy the customer details and KYC documents from an earlier file:` +
+    CUST_HITS.map(f => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:6px 0;margin-top:6px"><span><b>${esc(f.customer)}</b> · ${esc(f.model || '')} · ${esc(f.id)} · ${esc(fd(f.at))}${f.delivered ? ' · delivered' : f.open ? ' · open' : ''}${f.kyc ? ` · ${f.kyc} document${f.kyc > 1 ? 's' : ''}` : ''}</span><button type="button" class="sm pri" data-act="custCopy" data-id="${esc(f.id)}">Copy</button></div>`).join('') + '</div>';
+}
+async function custLook(mob){
+  const m = String(mob || '').replace(/\D/g, '').slice(-10);
+  if (m.length !== 10 || m === CUST_Q || NEW_COPY) return;
+  CUST_Q = m;
+  try { const r = await jsonp('custFind', {mobile: m}); if (CUST_Q !== m) return; CUST_HITS = r.files || []; const h = $('custHit'); if (h) h.innerHTML = custHitHtml(); } catch (e) { /* lookup is only a help */ }
 }
 function prep(file){
   return new Promise((res, rej) => {
@@ -2634,6 +2651,7 @@ $('right').addEventListener('input', e => {
   const el = e.target, box = el.closest('[data-grid]');
   if (el.closest('[data-line]')) return asLater(2500);
   if (!box) return;
+  if (box.dataset.grid === 'new' && el.dataset.k === 'Mobile') custLook(el.value);
   if (secOf(box.dataset.grid)) { asSet('saving'); asLater(2500); }
   if (el.hasAttribute('data-vq')) { const w = el.closest('[data-veh]'); w.querySelector('[data-k="Chassis"]').value = ''; return vehSearch(w); }
   if (el.dataset.k === 'Address') { const s = box.querySelector('[data-same]'), t = box.querySelector('[data-k="TempAddress"]'); if (s && s.checked && t) t.value = el.value; }
@@ -2901,7 +2919,19 @@ $('right').onclick = async e => {
     const data = changed($('newCard'), {});
     if (MODELS.length && !(data.Model && data.Variant && data.Colour && data.Suffix)) return toast('Select the model, variant, colour and suffix');
     if (!MODELS.length && !(data.Model && data.Variant && data.Colour)) return toast('Enter the model, variant and colour');
-    run(async () => { const r = await jsonp('createDeal', {data}); putDeal(r.deal); cur = r.deal.DealID; tab = 'all'; asSet('saved'); render(); toast('File ' + cur + ' opened'); });
+    run(async () => { const r = await jsonp('createDeal', NEW_COPY ? {data, copyFrom: NEW_COPY} : {data}); putDeal(r.deal); cur = r.deal.DealID; tab = 'all'; asSet('saved');
+      const cp = r.deal._copied; NEW_COPY = null;
+      if (cp) { await load(); toast('File ' + cur + ' opened · details' + (cp.docs ? ' and ' + cp.docs + ' document' + (cp.docs > 1 ? 's' : '') : '') + ' copied from ' + cp.from); } else { render(); toast('File ' + cur + ' opened'); } });
+  }
+  else if (act === 'custCopy') {
+    const f = (CUST_HITS || []).find(x => x.id === b.dataset.id); if (!f) return;
+    const typed = collect($('newCard')); delete typed._same; delete typed._finOther;
+    newDealForm({fill: Object.assign(typed, f.fill), copyFrom: f.id});
+  }
+  else if (act === 'custNoCopy') { NEW_COPY = null; const h = $('custHit'); if (h) h.innerHTML = custHitHtml(); }
+  else if (act === 'anotherVeh') {
+    const fill = {}; ['CustCat','CustType','Customer','RelType','RelName','SigName','SigDesig','Mobile','Address','TempAddress'].forEach(k => { if (d[k]) fill[k] = d[k]; });
+    run(async () => { if (await flushSave()) newDealForm({fill, copyFrom: d.DealID}); });
   }
 };
 (function(){ if (window.__TEST) return; let m = ''; try { m = sessionStorage.getItem('dfmsg') || ''; sessionStorage.removeItem('dfmsg'); } catch (_) {} if (m) toast(m);
