@@ -185,6 +185,81 @@ details[open]>summary::after{content:"–"}
 #invprev .pvn{flex-basis:100%;color:#b3261e;font-size:13px}
 #invprev .pvwrap{flex:1;overflow:auto;padding:8px}#invprev .pvz{margin:0 auto;width:210mm}
 @media print{#invprev{display:none!important}}
+/* ---------- Dashboard (9 Dec 2026): Pearl on a light screen, Graphite on a dark screen ---------- */
+#dashBtn .di{display:none;vertical-align:-3px}
+@media (max-width:560px){#dashBtn .di{display:inline-block}#dashBtn .dl{display:none}header button{padding:6px 8px;flex:0 0 auto}header{overflow-x:auto;scrollbar-width:none}header b{min-width:110px}}
+#dash{position:fixed;inset:0;z-index:12;overflow:auto;--bg:#f3f4f7;--ink:#0f1b2d;--card:#fff;--edge:rgba(15,27,45,.07);--mut:#5b6475;--soft:#f5f6f9;--rule:#eef0f4;--track:#eceef3;--bar:#0f1b2d;--sel:#0f1b2d;--seg:#e6e8ee;--segon:#fff;--up:#0f7b4a;--dn:#c0132a;--chev:#d5d9e2;
+  --dy:#eef0f4;--dyt:#3a4558;--dw:#fff1e0;--dwt:#9a5800;--dr:#fde8ea;--drt:#c0132a;--c1:#0f1b2d;--c2:#5b7bb0;--c3:#a9bbd8;--c4:#e1e6ef;
+  background:var(--bg);color:var(--ink);font:14px/1.45 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+@media (prefers-color-scheme:dark){#dash{--bg:#111316;--ink:#eceae6;--card:#181b1f;--edge:#24282d;--mut:#9b9a96;--soft:#1f2328;--rule:#23272c;--track:#262a30;--bar:linear-gradient(90deg,#a8996f,#e2d3a8);--sel:#c9b98f;--seg:#1d2024;--segon:#2c3035;--up:#7fd1a3;--dn:#ff6b78;--chev:#34393f;
+  --dy:#23272c;--dyt:#cfccc6;--dw:#3a2f17;--dwt:#f0c46a;--dr:#3d1a1e;--drt:#ff8a94;--c1:#e2d3a8;--c2:#a8996f;--c3:#6b6450;--c4:#33363b}}
+#dash *{box-sizing:border-box}
+#dash .dw{max-width:1240px;margin:0 auto;padding:0 28px 40px;padding-top:env(safe-area-inset-top)}
+#dash .dtop{display:flex;align-items:center;gap:14px;padding:22px 0 18px}
+#dash .dbr{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+#dash .dmk{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#eb0a1e;color:#fff;flex:0 0 auto}
+#dash .dmk svg{width:24px;height:24px}
+#dash h1{font:600 18px/1.15 "Inter Display","Inter",-apple-system,sans-serif;letter-spacing:-.01em;margin:0}
+#dash .dbr p{font-size:12.5px;color:var(--mut);margin:0}
+#dash .dseg{display:flex;border-radius:10px;padding:3px;gap:2px;background:var(--seg)}
+#dash .dseg button{font-family:inherit;font-weight:500;font-size:13px;border:0;background:none;padding:7px 13px;border-radius:8px;cursor:pointer;color:var(--ink);opacity:.7}
+#dash .dseg button.on{opacity:1;background:var(--segon);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+#dash .dx{border:0;background:var(--seg);color:var(--ink);width:38px;height:38px;border-radius:99px;font-size:18px;cursor:pointer;flex:0 0 auto}
+#dash .dk{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+#dash .kpi,#dash .dp{background:var(--card);box-shadow:0 0 0 1px var(--edge)}
+#dash .kpi{border-radius:16px;padding:18px 20px}
+#dash .kpi .l{font-size:12.5px;color:var(--mut)}
+#dash .kpi .v{font:600 38px/1.05 "Inter Display","Inter",-apple-system,sans-serif;letter-spacing:-.025em;margin:8px 0 6px}
+#dash .kpi .s{font-size:12.5px;color:var(--mut)}#dash .up{color:var(--up);font-weight:600}#dash .dn{color:var(--dn);font-weight:600}
+#dash .dp{border-radius:18px;padding:22px 22px 18px;margin-bottom:18px}
+#dash .ph{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px;gap:12px}
+#dash h2{font:600 16px "Inter Display","Inter",-apple-system,sans-serif;letter-spacing:-.01em;margin:0}
+#dash .ph span{font-size:12.5px;color:var(--mut)}
+#dash .pipe{display:grid;grid-template-columns:repeat(6,1fr)}
+#dash .stg{position:relative;padding:16px 16px 14px 24px;cursor:pointer;border-radius:14px}
+#dash .stg:hover,#dash .stg.on{background:var(--soft)}#dash .stg.on{box-shadow:inset 0 0 0 1.5px var(--sel)}
+#dash .stg .n{font:600 34px/1 "Inter Display","Inter",-apple-system,sans-serif;letter-spacing:-.03em}
+#dash .stg .t{font-weight:600;font-size:13.5px;margin-top:10px}
+#dash .stg .d{font-size:12px;color:var(--mut);margin-top:2px;min-height:34px}
+#dash .stg .m{height:5px;border-radius:3px;margin-top:12px;overflow:hidden;background:var(--track)}
+#dash .stg .m i{display:block;height:100%;border-radius:3px;background:var(--bar)}
+#dash .stg.hot .m i{background:#eb0a1e}#dash .stg.hot .o{color:var(--dn)}
+#dash .stg .o{font-size:11.5px;margin-top:8px;font-weight:500;color:var(--mut)}
+#dash .stg+.stg::before{content:"";position:absolute;left:-7px;top:30px;width:14px;height:14px;transform:rotate(45deg);border-top:1.5px solid var(--chev);border-right:1.5px solid var(--chev)}
+#dash .dsp{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+#dash table{width:100%;border-collapse:collapse}
+#dash th{font-family:inherit;font-weight:500;font-size:12px;text-align:left;padding:0 10px 10px;color:var(--mut)}
+#dash td{padding:11px 10px;font-size:13.5px;border-top:1px solid var(--rule)}
+#dash tr.go{cursor:pointer}#dash tr.go:hover td{background:var(--soft)}
+#dash .r{text-align:right}#dash .nw{white-space:nowrap}
+#dash td .sub{font-size:12px;color:var(--mut)}
+#dash td b.inv{font-weight:600}
+#dash .days{display:inline-block;min-width:44px;text-align:center;font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--dy);color:var(--dyt)}
+#dash .days.w{background:var(--dw);color:var(--dwt)}#dash .days.rr{background:var(--dr);color:var(--drt)}
+#dash .b2{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin-top:6px;width:120px;background:var(--c4)}
+#dash .c1{background:var(--c1)}#dash .c2{background:var(--c2)}#dash .c3{background:var(--c3)}#dash .c4{background:var(--c4)}
+#dash .lg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:8px;flex-wrap:wrap}
+#dash .lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#dash .mon .row{display:flex;justify-content:space-between;align-items:baseline;padding:13px 0;gap:10px}#dash .mon .row+.row{border-top:1px solid var(--rule)}
+#dash .mon .row b{font:600 20px "Inter Display","Inter",-apple-system,sans-serif;letter-spacing:-.015em;white-space:nowrap}
+#dash .mon .row small{display:block;font-size:12px;color:var(--mut)}
+#dash .emp{color:var(--mut);padding:18px 4px;text-align:center}
+#dash .foot{font-size:12px;color:var(--mut);text-align:center;margin-top:8px}
+@media (max-width:700px){
+  #dash .dw{padding:0 14px 28px;padding-top:env(safe-area-inset-top)}
+  #dash .dtop{padding:16px 0 14px;flex-wrap:wrap}
+  #dash .dseg{order:3;width:100%}#dash .dseg button{flex:1}
+  #dash .dk{grid-template-columns:1fr 1fr;gap:10px}
+  #dash .kpi{padding:14px 15px;border-radius:14px}#dash .kpi .v{font-size:30px}
+  #dash .dp{padding:16px 14px 10px;border-radius:16px}
+  #dash .pipe{grid-template-columns:1fr}
+  #dash .stg{display:grid;grid-template-columns:54px 1fr auto;column-gap:12px;align-items:center;padding:12px 10px}
+  #dash .stg .n{font-size:28px;grid-row:span 2}#dash .stg .t{margin:0}#dash .stg .d{min-height:0;grid-column:2}
+  #dash .stg .m{grid-column:1/-1;margin-top:9px}#dash .stg .o{grid-column:3;grid-row:1/3;margin:0;text-align:right}
+  #dash .stg+.stg::before{display:none}
+  #dash .dsp{grid-template-columns:1fr}
+  #dash .hm{display:none}#dash td{padding:11px 6px}#dash th{padding:0 6px 10px}
+}
 </style>
 </head>
 <body>
@@ -200,6 +275,7 @@ details[open]>summary::after{content:"–"}
   <header>
     <b>New Vehicle Billing <small id="who"></small><span id="hdrFile" class="hide"></span></b>
     <button class="new" id="newBtn">+ New</button>
+    <button id="dashBtn" class="hide" title="Dashboard" aria-label="Dashboard"><svg class="di" viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><rect x="2" y="10" width="4" height="8" rx="1"/><rect x="8" y="5" width="4" height="13" rx="1"/><rect x="14" y="2" width="4" height="16" rx="1"/></svg><span class="dl">Dashboard</span></button>
     <button id="stockBtn">Stock</button>
     <button id="trBtn" class="hide" title="Sell a stock vehicle to another dealer">Stock transfer</button>
     <button id="icBtn" class="hide" title="Models and grades that have Toyota i-Connect">i-Connect list</button>
@@ -2031,6 +2107,8 @@ async function load0(){
   $('seF').innerHTML = '<option value="">All SEs</option>' + ses.map(s => `<option ${s===keep?'selected':''}>${esc(s)}</option>`).join('');
   $('seF').classList.toggle('hide', U.role === 'SE');   // a Team Leader can filter by his team's people
   render();
+  $('dashBtn').classList.toggle('hide', !canDash());
+  if ($('dash') && !$('dash').classList.contains('hide')) $('dash').innerHTML = dashHtml();
   // opened from the Staff Portal's "pending financier payment" card: …/billing/#file=PT-2611-0001 opens that file
   const hf = /[#&]file=([\w-]+)/.exec(location.hash || '');
   if (hf) {
@@ -2615,7 +2693,83 @@ $('pin').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').click(); };
 $('outBtn').onclick = async () => { if (await flushSave()) logout(); };
 $('refBtn').onclick = async () => { if (await flushSave()) run(load); };
 $('newBtn').onclick = async () => { if (await flushSave()) newDealForm(); };
+/* ---------- Dashboard (9 Dec 2026): where every file stands, for the owner, the Sales Manager and the team leaders ---------- */
+const canDash = () => U && ['OWNER','SM','TL'].includes(U.role);
+const DASH = {stage: 2, mon: 0};
+const DSTG = [['With sales','Not submitted to billing'],['Insurance proposal','Requested from the billing desk'],['Awaiting invoice','Submitted, invoice not made'],['RTO & registration','Invoiced, registration pending'],['Ready to deliver','Invoiced, not delivered yet'],['Delivered','Handed over in the month']];
+// the stage of an open file, and the date it entered that stage
+function dStage(d){
+  if (d.Status !== 'Open' || d.DealKind === 'Transfer') return -1;
+  const x = done(d);
+  if (!x.sub) return d.PropStatus === 'Requested' ? 1 : 0;
+  if (!x.bill) return 2;
+  if (x.rto === false) return 3;
+  return d.DeliveredAt ? -1 : 4;
+}
+const dSince = (d, s) => String((s === 0 ? d.CreatedAt : s === 1 ? (d.PropRequestedAt || d.CreatedAt) : s === 2 ? (d.SubmittedAt || d.CreatedAt) : s === 5 ? d.DeliveredAt : (d.InvoiceDate || d.BillFinalAt || d.SubmittedAt)) || '').slice(0, 10);
+const dDays = ymd => { if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return 0; return Math.max(0, Math.round((new Date(today() + 'T00:00:00') - new Date(ymd + 'T00:00:00')) / 864e5)); };
+const dMonth = off => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() - off); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0'); };
+const inMon = (s, m) => String(s || '').slice(0, 7) === m;
+const dRs = n => '₹ ' + Math.round(n).toLocaleString('en-IN');
+function dashHtml(){
+  const m = dMonth(DASH.mon), mPrev = dMonth(DASH.mon + 1), mName = new Date(m + '-01T00:00:00').toLocaleString('en-IN', {month: 'long'});
+  const deals = DB.deals.filter(d => d.DealKind !== 'Transfer' && d.Status !== 'Cancelled');
+  const st = [[], [], [], [], [], []];
+  deals.forEach(d => { const s = dStage(d); if (s >= 0) st[s].push(d); if (inMon(d.DeliveredAt, m)) st[5].push(d); });
+  st.forEach((a, i) => a.sort((x, y) => i === 5 ? String(dSince(y, 5)).localeCompare(dSince(x, 5)) : String(dSince(x, i)).localeCompare(dSince(y, i))));
+  const open = st.slice(0, 5).reduce((a, b) => a + b.length, 0);
+  const late = st.slice(0, 5).reduce((a, b, i) => a + b.filter(d => dDays(dSince(d, i)) > 3).length, 0);
+  const invM = deals.filter(d => inMon(d.InvoiceDate, m)).length, invP = deals.filter(d => inMon(d.InvoiceDate, mPrev)).length;
+  const delP = deals.filter(d => inMon(d.DeliveredAt, mPrev)).length;
+  const cmp = (a, b) => b ? (a >= b ? `<span class="up">${a - b >= 0 ? '+' : ''}${a - b}</span> vs ${b} last month` : `<span class="dn">${a - b}</span> vs ${b} last month`) : 'in ' + mName;
+  const K = [['Open files', open, st[0].length + ' still with sales'], ['Invoiced in ' + mName, invM, cmp(invM, invP)], ['Delivered in ' + mName, st[5].length, cmp(st[5].length, delP)], ['More than 3 days in a stage', late, late ? '<span class="dn">needs attention</span>' : '<span class="up">all files moving</span>']];
+  const mx = Math.max(1, ...st.map(a => a.length));
+  const pipe = DSTG.map((s, i) => { const a = st[i], old = i < 5 && a.length ? dDays(dSince(a[0], i)) : -1;
+    const o = i === 5 ? (DASH.mon ? '' : a.filter(d => dDays(dSince(d, 5)) <= 6).length + ' this week') : old < 0 ? '' : old === 0 ? 'all from today' : 'oldest ' + old + (old > 1 ? ' days' : ' day');
+    return `<div class="stg ${i === DASH.stage ? 'on' : ''} ${old > 3 ? 'hot' : ''}" data-stg="${i}"><div class="n">${a.length}</div><div class="t">${s[0]}</div><div class="d">${s[1]}</div><div class="m"><i style="width:${Math.round(a.length / mx * 100)}%"></i></div><div class="o">${o}</div></div>`; }).join('');
+  const L = st[DASH.stage];
+  const rows = L.length ? L.map(d => { const n = dDays(dSince(d, DASH.stage));
+    return `<tr class="go" data-open="${esc(d.DealID)}"><td><div>${esc(d.Customer)}</div><div class="sub">${esc(shortVeh(d))}</div></td><td class="hm">${esc(seName(d))}</td><td class="nw">${d.InvoiceNo ? '<b class="inv">' + esc(d.InvoiceNo) + '</b>' : esc(d.DealID)}<div class="sub">${esc(d.Mobile ? (String(d.Mobile).length === 10 ? d.Mobile.slice(0, 5) + ' ' + d.Mobile.slice(5) : d.Mobile) : '')}</div></td>
+      <td class="r"><span class="nw days ${DASH.stage === 5 ? '' : n > 3 ? 'rr' : n >= 2 ? 'w' : ''}">${DASH.stage === 5 ? esc(fd(dSince(d, 5))) : n ? n + (n > 1 ? ' days' : ' day') : 'Today'}</span></td></tr>`; }).join('') : `<tr><td colspan="4" class="emp">No files in this stage</td></tr>`;
+  // each sales executive: open files by stage, delivered in the month
+  const T = {};
+  deals.forEach(d => { const s = dStage(d), dl = inMon(d.DeliveredAt, m); if (s < 0 && !dl) return; const k = seName(d) || '—'; const t = T[k] = T[k] || [0, 0, 0, 0];
+    if (s === 0 || s === 1) t[0]++; else if (s === 2) t[1]++; else if (s >= 3) t[2]++; if (dl) t[3]++; });
+  const team = Object.keys(T).sort((a, b) => (T[b][0] + T[b][1] + T[b][2] + T[b][3]) - (T[a][0] + T[a][1] + T[a][2] + T[a][3])).map(k => { const t = T[k];
+    return `<tr><td>${esc(k)}<div class="b2">${t.map((v, i) => v ? `<i class="c${i + 1}" style="flex:${v}"></i>` : '').join('')}</div></td><td class="r">${t[0] + t[1] + t[2]}</td><td class="r">${t[3]}</td></tr>`; }).join('') || `<tr><td colspan="3" class="emp">No files</td></tr>`;
+  let money = '';
+  if (deskFin()) {
+    const op = deals.filter(d => d.Status === 'Open'), cu = op.filter(d => calc(d).due > 0), fi = op.filter(d => fin(d) && calc(d).finDue > 0);
+    const cl = (DB.claims || []).filter(c => !['Received','Rejected'].includes(c.Status) && op.concat(deals).some(d => d.DealID === c.DealID));
+    const sum = (a, f) => a.reduce((s, x) => s + f(x), 0), fl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    money = `<section class="dp mon"><div class="ph"><h2>Money still to come</h2><span>Open files</span></div>
+      <div class="row"><span>From customers<small>${fl(cu.length, 'file')} part paid or unpaid</small></span><b>${dRs(sum(cu, d => calc(d).due))}</b></div>
+      <div class="row"><span>From financiers<small>${fl(fi.length, 'disbursement')} awaited</small></span><b>${dRs(sum(fi, d => calc(d).finDue))}</b></div>
+      <div class="row"><span>TKM claims<small>${fl(cl.length, 'claim')} not yet received</small></span><b>${dRs(sum(cl, c => num(c.Amount)))}</b></div></section>`;
+  }
+  const scope = U.role === 'TL' ? 'Your team' : 'All teams';
+  return `<div class="dw"><div class="dtop"><div class="dbr"><div class="dmk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="10" ry="6.6"/><ellipse cx="12" cy="9.6" rx="5.6" ry="3.2"/><ellipse cx="12" cy="13" rx="2.2" ry="5.5"/></svg></div>
+    <div><h1>Billing dashboard</h1><p>Planet Toyota, Narnaul · ${scope} · ${esc(new Date().toLocaleDateString('en-IN', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}))}</p></div></div>
+    <div class="dseg"><button data-mon="0" class="${DASH.mon ? '' : 'on'}">This month</button><button data-mon="1" class="${DASH.mon ? 'on' : ''}">Last month</button></div><button class="dx" data-dx="1" title="Close">✕</button></div>
+    <div class="dk">${K.map(k => `<div class="kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join('')}</div>
+    <section class="dp"><div class="ph"><h2>Where every file stands</h2><span class="hm">Tap a stage to see its files</span></div><div class="pipe">${pipe}</div></section>
+    <div class="dsp"><section class="dp"><div class="ph"><h2>${DSTG[DASH.stage][0]}</h2><span>${L.length} file${L.length === 1 ? '' : 's'}${DASH.stage === 5 ? ', latest first' : ', oldest first'}</span></div>
+      <table><thead><tr><th>Customer</th><th class="hm">Sales executive</th><th>File / invoice</th><th class="r">${DASH.stage === 5 ? 'Delivered' : 'Waiting'}</th></tr></thead><tbody>${rows}</tbody></table></section>
+    <div><section class="dp"><div class="ph"><h2>Team, ${mName}</h2><span>Files by stage</span></div><table><thead><tr><th>Sales executive</th><th class="r">Open</th><th class="r">Delivered</th></tr></thead><tbody>${team}</tbody></table>
+      <div class="lg"><span><i class="c1"></i>With sales</span><span><i class="c2"></i>With billing</span><span><i class="c3"></i>Invoiced</span><span><i class="c4"></i>Delivered</span></div></section>${money}</div></div>
+    <div class="foot">From New Vehicle Billing · updated ${esc(new Date().toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'}))}. Tap a file to open it.</div></div>`;
+}
+function openDash(){ let D = $('dash'); if (!D) { D = document.createElement('div'); D.id = 'dash'; document.body.appendChild(D);
+  D.onclick = async e => {
+    const s = e.target.closest('[data-stg]'), mo = e.target.closest('[data-mon]'), op = e.target.closest('[data-open]');
+    if (e.target.closest('[data-dx]')) { D.classList.add('hide'); return; }
+    if (s) { DASH.stage = +s.dataset.stg; D.innerHTML = dashHtml(); return; }
+    if (mo) { DASH.mon = +mo.dataset.mon; D.innerHTML = dashHtml(); return; }
+    if (op) { if (!(await flushSave())) return; D.classList.add('hide'); cur = op.dataset.open; if (!inTab(curDeal(), tab)) tab = 'all'; $('right').scrollTop = 0; render(); }
+  }; }
+  D.innerHTML = dashHtml(); D.classList.remove('hide'); D.scrollTop = 0; }
 $('stockBtn').onclick = openStock;
+$('dashBtn').onclick = openDash;
 let DEALERS = [];
 $('trBtn').onclick = async () => { if (!(await flushSave())) return; run(async () => { const [st, dl] = await Promise.all([jsonp('stock'), jsonp('dealers').catch(() => ({dealers: []}))]); STOCK = st.stock; DEALERS = dl.dealers || []; newTransferForm(); }); };
 $('stockX').onclick = () => $('stockBox').classList.add('hide');
