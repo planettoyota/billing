@@ -226,6 +226,8 @@ details[open]>summary::after{content:"–"}
 #dash .stg.hot .m i{background:#eb0a1e}#dash .stg.hot .o{color:var(--dn)}
 #dash .stg .o{font-size:11.5px;margin-top:8px;font-weight:500;color:var(--mut)}
 #dash .stg+.stg::before{content:"";position:absolute;left:-7px;top:30px;width:14px;height:14px;transform:rotate(45deg);border-top:1.5px solid var(--chev);border-right:1.5px solid var(--chev)}
+#dash .wks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#dash .stg.wk{padding:12px 14px;box-shadow:inset 0 0 0 1px var(--rule)}#dash .stg.wk.on{box-shadow:inset 0 0 0 1.5px var(--sel)}#dash .stg.wk .n{font-size:26px}#dash .stg.wk .t{margin-top:6px;font-weight:500;font-size:13px}#dash .stg.wk::before{display:none}#dash .stg.wk.hot .n{color:var(--dn)}
 #dash .dsp{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
 #dash table{width:100%;border-collapse:collapse}
 #dash th{font-family:inherit;font-weight:500;font-size:12px;text-align:left;padding:0 10px 10px;color:var(--mut)}
@@ -257,6 +259,7 @@ details[open]>summary::after{content:"–"}
   #dash .stg .n{font-size:28px;grid-row:span 2}#dash .stg .t{margin:0}#dash .stg .d{min-height:0;grid-column:2}
   #dash .stg .m{grid-column:1/-1;margin-top:9px}#dash .stg .o{grid-column:3;grid-row:1/3;margin:0;text-align:right}
   #dash .stg+.stg::before{display:none}
+  #dash .wks{grid-template-columns:1fr 1fr}#dash .stg.wk{display:block;padding:11px 12px}#dash .stg.wk .n{font-size:24px}
   #dash .dsp{grid-template-columns:1fr}
   #dash .hm{display:none}#dash td{padding:11px 6px}#dash th{padding:0 6px 10px}
 }
@@ -2694,8 +2697,11 @@ $('outBtn').onclick = async () => { if (await flushSave()) logout(); };
 $('refBtn').onclick = async () => { if (await flushSave()) run(load); };
 $('newBtn').onclick = async () => { if (await flushSave()) newDealForm(); };
 /* ---------- Dashboard (9 Dec 2026): where every file stands, for the owner, the Sales Manager and the team leaders ---------- */
-const canDash = () => U && ['OWNER','SM','TL'].includes(U.role);
-const DASH = {stage: 2, mon: 0};
+const canDash = () => U && ['OWNER','SM','TL','SE','BACKEND','CLAIMS'].includes(U.role);
+const DASH = {view: 's2', mon: 0};
+// the desks' own work on the dashboard (10 Dec 2026): the billing desk's items, the EDP desk's items; the owner and the Sales Manager see both
+const dWorkKeys = () => U.role === 'BACKEND' ? DESK_K : U.role === 'CLAIMS' ? VAS_K.filter(([k]) => k !== 'ic') : ['OWNER','SM'].includes(U.role) ? DESK_K.filter(([k]) => k !== 'bill').concat(VAS_K.filter(([k]) => k !== 'ic')) : [];
+const dWorkSince = (d, k) => String((k === 'ic' ? icStart(d) : ['docs','bill'].includes(k) ? (d.SubmittedAt || d.CreatedAt) : (d.InvoiceDate || d.SubmittedAt || d.CreatedAt)) || '').slice(0, 10);
 const DSTG = [['With sales','Not submitted to billing'],['Insurance proposal','Requested from the billing desk'],['Awaiting invoice','Submitted, invoice not made'],['RTO & registration','Invoiced, registration pending'],['Ready to deliver','Invoiced, not delivered yet'],['Delivered','Handed over in the month']];
 // the stage of an open file, and the date it entered that stage
 function dStage(d){
@@ -2726,11 +2732,22 @@ function dashHtml(){
   const mx = Math.max(1, ...st.map(a => a.length));
   const pipe = DSTG.map((s, i) => { const a = st[i], old = i < 5 && a.length ? dDays(dSince(a[0], i)) : -1;
     const o = i === 5 ? (DASH.mon ? '' : a.filter(d => dDays(dSince(d, 5)) <= 6).length + ' this week') : old < 0 ? '' : old === 0 ? 'all from today' : 'oldest ' + old + (old > 1 ? ' days' : ' day');
-    return `<div class="stg ${i === DASH.stage ? 'on' : ''} ${old > 3 ? 'hot' : ''}" data-stg="${i}"><div class="n">${a.length}</div><div class="t">${s[0]}</div><div class="d">${s[1]}</div><div class="m"><i style="width:${Math.round(a.length / mx * 100)}%"></i></div><div class="o">${o}</div></div>`; }).join('');
-  const L = st[DASH.stage];
-  const rows = L.length ? L.map(d => { const n = dDays(dSince(d, DASH.stage));
+    return `<div class="stg ${'s' + i === DASH.view ? 'on' : ''} ${old > 3 ? 'hot' : ''}" data-v="s${i}"><div class="n">${a.length}</div><div class="t">${s[0]}</div><div class="d">${s[1]}</div><div class="m"><i style="width:${Math.round(a.length / mx * 100)}%"></i></div><div class="o">${o}</div></div>`; }).join('');
+  const deliveredView = DASH.view === 's5';
+  // the desks' work lists and the i-Connect list
+  const live = DB.deals.filter(d => d.Status !== 'Cancelled' && (done(d).sub || d.DealKind === 'Transfer'));
+  const WK = dWorkKeys().map(([k, t]) => [k, t, live.filter(d => done(d)[k] === false).sort((a, b) => dWorkSince(a, k).localeCompare(dWorkSince(b, k)))]);
+  const IC = DB.deals.filter(d => icOpen(d)).sort((a, b) => dWorkSince(a, 'ic').localeCompare(dWorkSince(b, 'ic')));
+  let L, title, since;
+  if (DASH.view[0] === 's') { const i = +DASH.view.slice(1); L = st[i]; title = DSTG[i][0]; since = d => dSince(d, i); }
+  else { const k = DASH.view.slice(2), w = k === 'ic' ? ['ic', 'i-Connect activation pending', IC] : WK.find(x => x[0] === k) || ['', '', []]; L = w[2]; title = w[1]; since = d => dWorkSince(d, k); }
+  const rows = L.length ? L.map(d => { const n = dDays(since(d));
     return `<tr class="go" data-open="${esc(d.DealID)}"><td><div>${esc(d.Customer)}</div><div class="sub">${esc(shortVeh(d))}</div></td><td class="hm">${esc(seName(d))}</td><td class="nw">${d.InvoiceNo ? '<b class="inv">' + esc(d.InvoiceNo) + '</b>' : esc(d.DealID)}<div class="sub">${esc(d.Mobile ? (String(d.Mobile).length === 10 ? d.Mobile.slice(0, 5) + ' ' + d.Mobile.slice(5) : d.Mobile) : '')}</div></td>
-      <td class="r"><span class="nw days ${DASH.stage === 5 ? '' : n > 3 ? 'rr' : n >= 2 ? 'w' : ''}">${DASH.stage === 5 ? esc(fd(dSince(d, 5))) : n ? n + (n > 1 ? ' days' : ' day') : 'Today'}</span></td></tr>`; }).join('') : `<tr><td colspan="4" class="emp">No files in this stage</td></tr>`;
+      <td class="r"><span class="nw days ${deliveredView ? '' : n > 3 ? 'rr' : n >= 2 ? 'w' : ''}">${deliveredView ? esc(fd(dSince(d, 5))) : n ? n + (n > 1 ? ' days' : ' day') : 'Today'}</span></td></tr>`; }).join('') : `<tr><td colspan="4" class="emp">Nothing pending here</td></tr>`;
+  const chip = (v, t, n, hot) => `<div class="stg wk ${DASH.view === v ? 'on' : ''} ${hot ? 'hot' : ''}" data-v="${v}"><div class="n">${n}</div><div class="t">${t}</div></div>`;
+  const icOld = IC.length ? dDays(dWorkSince(IC[0], 'ic')) : 0;
+  const work = WK.length ? `<section class="dp"><div class="ph"><h2>${U.role === 'BACKEND' ? 'Billing desk work' : U.role === 'CLAIMS' ? 'EDP desk work' : 'Desk work pending'}</h2><span class="hm">Tap to see the files</span></div><div class="wks">${WK.map(w => chip('w:' + w[0], w[1], w[2].length, w[2].length && dDays(dWorkSince(w[2][0], w[0])) > 3)).join('')}${U.role === 'CLAIMS' ? chip('w:ic', 'i-Connect activation', IC.length, icOld > 3) : ''}</div></section>` : '';
+  const icCard = U.role === 'CLAIMS' ? '' : `<section class="dp"><div class="ph"><h2>i-Connect activation pending</h2><span>${IC.length ? (icOld ? 'oldest ' + icOld + (icOld > 1 ? ' days' : ' day') : 'all from today') : 'none'}</span></div><div class="wks">${chip('w:ic', IC.length === 1 ? 'car to activate' : 'cars to activate', IC.length, icOld > 3)}</div></section>`;
   // each sales executive: open files by stage, delivered in the month
   const T = {};
   deals.forEach(d => { const s = dStage(d), dl = inMon(d.DeliveredAt, m); if (s < 0 && !dl) return; const k = seName(d) || '—'; const t = T[k] = T[k] || [0, 0, 0, 0];
@@ -2747,23 +2764,24 @@ function dashHtml(){
       <div class="row"><span>From financiers<small>${fl(fi.length, 'disbursement')} awaited</small></span><b>${dRs(sum(fi, d => calc(d).finDue))}</b></div>
       <div class="row"><span>TKM claims<small>${fl(cl.length, 'claim')} not yet received</small></span><b>${dRs(sum(cl, c => num(c.Amount)))}</b></div></section>`;
   }
-  const scope = U.role === 'TL' ? 'Your team' : 'All teams';
+  const scope = U.role === 'TL' ? 'Your team' : U.role === 'SE' ? 'Your files' : U.role === 'BACKEND' ? 'Billing desk' : U.role === 'CLAIMS' ? 'EDP desk' : 'All teams';
+  const teamOn = !['SE','BACKEND','CLAIMS'].includes(U.role);
   return `<div class="dw"><div class="dtop"><div class="dbr"><div class="dmk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="10" ry="6.6"/><ellipse cx="12" cy="9.6" rx="5.6" ry="3.2"/><ellipse cx="12" cy="13" rx="2.2" ry="5.5"/></svg></div>
     <div><h1>Billing dashboard</h1><p>Planet Toyota, Narnaul · ${scope} · ${esc(new Date().toLocaleDateString('en-IN', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}))}</p></div></div>
     <div class="dseg"><button data-mon="0" class="${DASH.mon ? '' : 'on'}">This month</button><button data-mon="1" class="${DASH.mon ? 'on' : ''}">Last month</button></div><button class="dx" data-dx="1" title="Close">✕</button></div>
     <div class="dk">${K.map(k => `<div class="kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="s">${k[2]}</div></div>`).join('')}</div>
-    <section class="dp"><div class="ph"><h2>Where every file stands</h2><span class="hm">Tap a stage to see its files</span></div><div class="pipe">${pipe}</div></section>
-    <div class="dsp"><section class="dp"><div class="ph"><h2>${DSTG[DASH.stage][0]}</h2><span>${L.length} file${L.length === 1 ? '' : 's'}${DASH.stage === 5 ? ', latest first' : ', oldest first'}</span></div>
-      <table><thead><tr><th>Customer</th><th class="hm">Sales executive</th><th>File / invoice</th><th class="r">${DASH.stage === 5 ? 'Delivered' : 'Waiting'}</th></tr></thead><tbody>${rows}</tbody></table></section>
-    <div><section class="dp"><div class="ph"><h2>Team, ${mName}</h2><span>Files by stage</span></div><table><thead><tr><th>Sales executive</th><th class="r">Open</th><th class="r">Delivered</th></tr></thead><tbody>${team}</tbody></table>
-      <div class="lg"><span><i class="c1"></i>With sales</span><span><i class="c2"></i>With billing</span><span><i class="c3"></i>Invoiced</span><span><i class="c4"></i>Delivered</span></div></section>${money}</div></div>
+    ${work}<section class="dp"><div class="ph"><h2>Where every file stands</h2><span class="hm">Tap a stage to see its files</span></div><div class="pipe">${pipe}</div></section>
+    <div class="dsp"><section class="dp"><div class="ph"><h2>${esc(title)}</h2><span>${L.length} file${L.length === 1 ? '' : 's'}${deliveredView ? ', latest first' : ', oldest first'}</span></div>
+      <table><thead><tr><th>Customer</th><th class="hm">Sales executive</th><th>File / invoice</th><th class="r">${deliveredView ? 'Delivered' : 'Waiting'}</th></tr></thead><tbody>${rows}</tbody></table></section>
+    <div>${icCard}${teamOn ? `<section class="dp"><div class="ph"><h2>Team, ${mName}</h2><span>Files by stage</span></div><table><thead><tr><th>Sales executive</th><th class="r">Open</th><th class="r">Delivered</th></tr></thead><tbody>${team}</tbody></table>
+      <div class="lg"><span><i class="c1"></i>With sales</span><span><i class="c2"></i>With billing</span><span><i class="c3"></i>Invoiced</span><span><i class="c4"></i>Delivered</span></div></section>` : ''}${money}</div></div>
     <div class="foot">From New Vehicle Billing · updated ${esc(new Date().toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'}))}. Tap a file to open it.</div></div>`;
 }
 function openDash(){ let D = $('dash'); if (!D) { D = document.createElement('div'); D.id = 'dash'; document.body.appendChild(D);
   D.onclick = async e => {
-    const s = e.target.closest('[data-stg]'), mo = e.target.closest('[data-mon]'), op = e.target.closest('[data-open]');
+    const s = e.target.closest('[data-v]'), mo = e.target.closest('[data-mon]'), op = e.target.closest('[data-open]');
     if (e.target.closest('[data-dx]')) { D.classList.add('hide'); return; }
-    if (s) { DASH.stage = +s.dataset.stg; D.innerHTML = dashHtml(); return; }
+    if (s) { DASH.view = s.dataset.v; D.innerHTML = dashHtml(); if (s.dataset.v[0] === 'w') { const t = D.querySelector('.dsp'); if (t && innerWidth < 900) t.scrollIntoView({behavior: 'smooth', block: 'start'}); } return; }
     if (mo) { DASH.mon = +mo.dataset.mon; D.innerHTML = dashHtml(); return; }
     if (op) { if (!(await flushSave())) return; D.classList.add('hide'); cur = op.dataset.open; if (!inTab(curDeal(), tab)) tab = 'all'; $('right').scrollTop = 0; render(); }
   }; }
