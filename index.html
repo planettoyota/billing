@@ -2364,15 +2364,16 @@ function newDealForm(pre){
   NEW_COPY = pre && pre.copyFrom ? pre.copyFrom : null; CUST_HITS = null; CUST_Q = '';
   const R = $('right');
   R.classList.add('open'); R.dataset.form = 'deal';
-  R.innerHTML = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div><h2>New billing file</h2>${NEW_COPY ? `<div class="sub">Another vehicle for this customer · details and documents from ${esc(NEW_COPY)}</div>` : ''}</div></div>
+  R.innerHTML = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div><h2>New billing file</h2>${NEW_COPY ? `<div class="sub">Another vehicle for this customer · details${/^SD-/.test(NEW_COPY) ? ' from the earlier sale ' + esc(NEW_COPY.slice(3)) : ' and documents from ' + esc(NEW_COPY)}</div>` : ''}</div></div>
     <div class="card" id="newCard">${grid('new', (pre && pre.fill) || {}, null)}<div id="custHit">${custHitHtml()}</div>
     <button class="pri" data-act="create">Open file</button></div>`;
 }
 function custHitHtml(){
+  if (NEW_COPY && /^SD-/.test(NEW_COPY)) return `<div class="sum">Name, address, PAN and GST no. will be copied from the earlier sale (chassis <b>${esc(NEW_COPY.slice(3))}</b>, Sales Data sheet). Upload the KYC documents in the new file. <button type="button" class="sm" data-act="custNoCopy">Do not copy</button></div>`;
   if (NEW_COPY) return `<div class="sum">Customer details and KYC documents (Aadhaar, PAN, GST…) will be copied from file <b>${esc(NEW_COPY)}</b>. Only the vehicle is new. <button type="button" class="sm" data-act="custNoCopy">Do not copy</button></div>`;
   if (!CUST_HITS || !CUST_HITS.length) return '';
   return `<div class="sum"><b>This customer has bought from us before.</b> Copy the customer details and KYC documents from an earlier file:` +
-    CUST_HITS.map(f => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:6px 0;margin-top:6px"><span><b>${esc(f.customer)}</b> · ${esc(f.model || '')} · ${esc(f.id)} · ${esc(fd(f.at))}${f.delivered ? ' · delivered' : f.open ? ' · open' : ''}${f.kyc ? ` · ${f.kyc} document${f.kyc > 1 ? 's' : ''}` : ''}</span><button type="button" class="sm pri" data-act="custCopy" data-id="${esc(f.id)}">Copy</button></div>`).join('') + '</div>';
+    CUST_HITS.map(f => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:6px 0;margin-top:6px"><span><b>${esc(f.customer)}</b> · ${esc(f.model || '')} · ${f.sheet ? `Sales Data sheet · chassis ${esc(f.id.slice(3))}${f.atText ? ' · invoiced ' + esc(f.atText) : ''}${f.so ? ' · sold by ' + esc(f.so) : ''}` : `${esc(f.id)} · ${esc(fd(f.at))}${f.delivered ? ' · delivered' : f.open ? ' · open' : ''}${f.kyc ? ` · ${f.kyc} document${f.kyc > 1 ? 's' : ''}` : ''}`}</span><button type="button" class="sm pri" data-act="custCopy" data-id="${esc(f.id)}">Copy</button></div>`).join('') + '</div>';
 }
 async function custLook(mob){
   const m = String(mob || '').replace(/\D/g, '').slice(-10);
