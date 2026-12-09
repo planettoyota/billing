@@ -298,6 +298,7 @@ details[open]>summary::after{content:"–"}
   #mFoot button.done{background:var(--ok)}
   #right{padding-bottom:110px}
   body.mfoot [data-act=create]{display:none}
+  #right details.card,#right [data-act=submit]{scroll-margin-top:58px}
   .mcnt{font-size:12px;font-weight:600;border-radius:99px;padding:3px 9px;white-space:nowrap}
   .mcnt.todo{background:var(--pdbg);color:var(--pd)}.mcnt.ok{background:var(--okbg);color:var(--ok)}
   details.card.mtodo{border-left:4px solid #f0b429}details.card.mok{border-left:4px solid #22a35a}
@@ -1004,7 +1005,7 @@ function cardHtml(d){
     <div class="top"><div style="min-width:0"><div class="nm">${esc(d.Customer)}</div>
       <div class="sub">${d.DealKind === 'Transfer' ? '<b>Stock transfer</b> · ' : ''}${esc(shortVeh(d))} · ${esc(d.SE)}${d._arch ? '<span class="arc">Archived</span>' : ''}</div>
       <div class="chs">${chs(d) ? 'Chassis ' + esc(chs(d)) : '<span class="mut">No vehicle picked yet</span>'}</div>
-      <div class="ref">${refNo(d)}${d.Mobile ? ` · <a href="tel:${esc(d.Mobile)}" onclick="event.stopPropagation()">${esc(mobFmt(d.Mobile))}</a>` : ''}</div></div>
+      <div class="ref">${refNo(d)}${d.Mobile ? ' · ' + esc(mobFmt(d.Mobile)) : ''}</div></div>
       <div>${ageBadge(d)}<div class="pay">${d.DealKind === 'Transfer' ? '' : pst === 'Full received' ? 'Paid in full' : pst === 'Less received' ? 'Part paid' : 'No payment'}</div></div></div>
     <div class="sbar">${st.map(s => `<i class="${s[1]}"></i>`).join('')}</div>
     <div class="slab">${st.map((s, i) => i === ci ? `<b>${s[0]}</b>` : `<span>${s[0]}</span>`).join('')}</div>
@@ -2920,8 +2921,8 @@ function mobDeco(){
   if (!R.querySelector('#asBar') || d.SubmittedAt || d.InvoiceOK || (!first && !sub)) return;
   document.body.classList.add('mfoot');
   if (first) { b.className = ''; b.innerHTML = `<span><small>Next to fill</small>${esc(first.t)}</span><span>${first.left.length} left ›</span>`;
-    b.onclick = () => { first.el.open = true; openSecs.add(first.k); mobDeco(); const l = first.el.querySelector('.mreq'); first.el.scrollIntoView({block: 'start'}); const i = l && l.querySelector('input,select,textarea'); if (i) setTimeout(() => i.focus(), 250); }; }
-  else { b.className = 'done'; b.innerHTML = '<span><small>All details filled</small>Submit to billing</span><span>›</span>'; b.onclick = () => { const s = R.querySelector('[data-act=submit]'); if (s) { s.scrollIntoView({block: 'center'}); s.focus(); } }; }
+    b.onclick = () => { first.el.open = true; openSecs.add(first.k); mobDeco(); const l = first.el.querySelector('.mreq'); first.el.scrollIntoView({block: 'start'}); const i = l && l.querySelector('input,select,textarea'); if (i) setTimeout(() => i.focus({preventScroll: true}), 250); }; }
+  else { b.className = 'done'; b.innerHTML = '<span><small>All details filled</small>Submit to billing</span><span>›</span>'; b.onclick = () => { const s = R.querySelector('[data-act=submit]'); if (s) { s.scrollIntoView({block: 'center'}); s.focus({preventScroll: true}); } }; }
 }
 mobSetup();
 $('stockBtn').onclick = openStock;
