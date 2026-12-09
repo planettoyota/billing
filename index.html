@@ -2009,7 +2009,9 @@ function findOldFiles(){
       render(); toast(r.deals.length ? r.deals.length + ' older file' + (r.deals.length > 1 ? 's' : '') + ' found' + (r.more ? ' (first 30 shown: type more letters)' : '') : 'No older completed file matches "' + q + '"');
     });
   }
-async function load(){
+// 9 Dec 2026: several triggers at once (Refresh, coming back to the app, the desk alert, the 4-minute refresh) share one load
+function load(){ return load.p || (load.p = load0().finally(() => { load.p = null; })); }
+async function load0(){
   const [r, st, mo] = await Promise.all([jsonp('list'), U.role === 'PSF' ? {} : jsonp('stock').catch(e => ({err: e.message})), MODELS.length ? null : jsonp('models').catch(() => null)]);
   MAIL_ACC = !!r.mailAccounts;
   IC_RULES = r.icRules || [];
