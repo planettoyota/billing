@@ -593,7 +593,7 @@ function toast(m, ms){ const t=$('toast'); t.textContent=m; t.classList.remove('
 function busy(on){ $('busy').classList.toggle('hide',!on); }
 
 const APP_VERSION = '7 Dec 2026 (1)';
-const BACKEND_VER = '12 Dec 2026 svc2';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
+const BACKEND_VER = '12 Dec 2026 inswa';   // must match BACKEND_VER in Code.gs: a warning shows when the page and the script are from different updates   // shown on the login screen and beside the name, to tell which file is live
 document.addEventListener('DOMContentLoaded', () => { const p = document.querySelector('#login p'); if (p) p.textContent = 'New Vehicle Billing · version ' + APP_VERSION; const w = $('who'); if (w) w.title = 'version ' + APP_VERSION; });
 /* ---------- transport ---------- */
 // Actions that only read, or that give the same result when repeated: these are tried a second time by themselves.
