@@ -696,8 +696,12 @@ function rtoMiss(d){
   const m = [];
   if (!d.Usage) m.push('Insurance type (personal / commercial)'); else if (personal(d) && !d.RegState) m.push('Registration state');
   else if (hry(d) && !d.RegNumberType) m.push('Number type (regular / fancy)');
-  return m.concat(stageMiss(d, ['RtoAppNo','RtoAppDate','RtoTax'].concat(needsReg(d) ? ['RegNo'] : []), ['TRC certificate','Tax receipt']));
+  m.push(...stageMiss(d, ['RtoAppNo','RtoAppDate','RtoTax'], ['TRC certificate','Tax receipt']));
+  if (needsReg(d) && !realReg(d.RegNo) && !deskNA(d).RegNo) m.push(String(d.RegNo || '').trim() ? 'Registration no. (' + String(d.RegNo).trim() + ' is not a number)' : 'Registration no.');
+  return m;
 }
+// "AF" (applied for) and the like are not registration numbers (13 Dec 2026)
+const realReg = v => { const t = String(v || '').trim(); return t.replace(/\s+/g, '').length >= 6 && /\d/.test(t) ? t : ''; };
 const polMiss = d => dlr(d) ? stageMiss(d, ['Insurer','PolicyNo','PolicyDate','PolTenure','PolicyAmt'], ['Insurance policy']) : d.InsBy === 'Customer self' ? stageMiss(d, [], ['Insurance policy']) : d.InsBy ? [] : ['Insurance by (dealer / customer)'];
 const STAGE_MISS = {
   ew: d => stageMiss(d, ['EWNo','EWDate','EWCertAmt'], ['Ext. warranty certificate']),
