@@ -684,9 +684,31 @@ const needsReg = d => com(d) || hry(d);   // temporary registration needs no num
 // What happened in the Stock Tracker when the delivery was recorded (the vehicle leaves its stock in the same step).
 const stockOk = d => /^Stock Tracker: (delivered|already delivered|back in stock|not delivered there)/.test(d.StockSync || '');
 const stockLine = d => d.StockSync ? `<br><span class="${stockOk(d) ? 'mut' : 'miss'}">${esc(d.StockSync)}${stockOk(d) ? '' : '. Tried again every hour.'}</span>` : '';
-function done(d){ return {pol: dlr(d) ? !!d.PolicyNo : d.InsBy === 'Customer self' ? docsOf(d.DealID).some(x => x.Type === 'Insurance policy') : null, rto: needsReg(d) ? !!d.RegNo : null, file: d.DeliveredAt ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
-  ew: num(d.EWAmt) > 0 ? !!d.EWNo : null, acc: num(d.AccAmt) > 0 ? (linesOf(d.DealID, 'Accessories').some(l => l.No) || !!d.AccInvoiceNo) : null, tg: num(d.TGlossAmt) > 0 ? !!d.TGlossNo : null,
-  ts: num(d.TsmileAmt) > 0 ? !!d.TsNo : null, dn: d.InvoiceOK ? !!d.DnNo : null, ic: icDue(d) ? !icOpen(d) : null,
+// 13 Dec 2026: a stage is done only when everything the desk must fill for it is filled (same lists as completing the part;
+// items marked "not applicable" with a reason count as done). Earlier one field was enough, e.g. RTO went green for other-state
+// (temporary) registrations as soon as the invoice was made, with no application no., tax or TRC.
+function stageMiss(d, fields, docs){
+  const na = deskNA(d), have = new Set(docsOf(d.DealID).map(x => x.Type));
+  return fields.filter(k => !String(d[k] || '').trim() && !na[k]).map(k => L[k] || k).concat(docs.filter(t => !have.has(t) && !na['document: ' + t]));
+}
+function rtoMiss(d){
+  if (d.DealKind === 'Transfer') return [];
+  const m = [];
+  if (!d.Usage) m.push('Insurance type (personal / commercial)'); else if (personal(d) && !d.RegState) m.push('Registration state');
+  else if (hry(d) && !d.RegNumberType) m.push('Number type (regular / fancy)');
+  return m.concat(stageMiss(d, ['RtoAppNo','RtoAppDate','RtoTax'].concat(needsReg(d) ? ['RegNo'] : []), ['TRC certificate','Tax receipt']));
+}
+const polMiss = d => dlr(d) ? stageMiss(d, ['Insurer','PolicyNo','PolicyDate','PolTenure','PolicyAmt'], ['Insurance policy']) : d.InsBy === 'Customer self' ? stageMiss(d, [], ['Insurance policy']) : d.InsBy ? [] : ['Insurance by (dealer / customer)'];
+const STAGE_MISS = {
+  ew: d => stageMiss(d, ['EWNo','EWDate','EWCertAmt'], ['Ext. warranty certificate']),
+  tg: d => stageMiss(d, ['TGlossNo','TGlossDate','TgCtdmsAmt','TgTallyNo','TgTallyDate','TgTallyAmt'], ['T-Gloss CTDMS invoice']),
+  ts: d => stageMiss(d, ['TsNo','TsDate','TsInvAmt'], ['T-Smile certificate']),
+  dn: d => stageMiss(d, ['BkOrderNo','BkOrderDate','DnNo','DnDate'], []),
+  acc: d => { const ls = linesOf(d.DealID, 'Accessories'); return ls.length ? ls.filter(l => !l.No).map((l, i) => 'Accessories invoice ' + (i + 1) + ' no.') : (d.AccInvoiceNo ? [] : ['Accessories invoice no.']); }
+};
+function done(d){ return {pol: (dlr(d) || d.InsBy === 'Customer self' || !d.InsBy) && d.DealKind !== 'Transfer' ? !polMiss(d).length : null, rto: d.DealKind === 'Transfer' ? null : !rtoMiss(d).length, file: d.DeliveredAt ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
+  ew: num(d.EWAmt) > 0 ? !STAGE_MISS.ew(d).length : null, acc: num(d.AccAmt) > 0 ? !STAGE_MISS.acc(d).length : null, tg: num(d.TGlossAmt) > 0 ? !STAGE_MISS.tg(d).length : null,
+  ts: num(d.TsmileAmt) > 0 ? !STAGE_MISS.ts(d).length : null, dn: d.InvoiceOK ? !STAGE_MISS.dn(d).length : null, ic: icDue(d) ? !icOpen(d) : null,
   epc: num(d.EPC) > 0 && d.InvoiceNo ? !!d.EpcPrintedAt : null, finp: fin(d) && num(d.NetDisbursed) > 0 && d.InvoiceNo ? calc(d).finDue <= 0 : null}; }
 // What each person still has to do on a file: shown in the "Pending for me" tab.
 const nameKey = x => String(x || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -706,8 +728,9 @@ function icApplies(d){
   const model = String(d.Model || '').toUpperCase(), vt = String(d.Variant || '').toUpperCase(), words = vt.split(/[^A-Z0-9]+/);
   return IC_RULES.some(r => (model.includes(r.model) || vt.includes(r.model)) && (r.grades.includes('ALL') || r.grades.some(g => words.includes(g))));
 }
-const deskItems = d => { const x = done(d); return DESK_K.filter(([k]) => x[k] === false).map(c => c[1]); };
-const vasItems = d => { const x = done(d); return VAS_K.filter(([k]) => x[k] === false).map(c => c[1]).concat(isOwner() && openClaims(d) ? ['TKM claims open'] : []); };
+const stageWhat = (d, k, lab) => { const m = k === 'rto' ? rtoMiss(d) : k === 'pol' ? polMiss(d) : STAGE_MISS[k] ? STAGE_MISS[k](d) : []; return m.length ? lab + ': ' + m.slice(0, 3).join(', ') + (m.length > 3 ? ' +' + (m.length - 3) : '') : lab; };
+const deskItems = d => { const x = done(d); return DESK_K.filter(([k]) => x[k] === false).map(c => stageWhat(d, c[0], c[1])); };
+const vasItems = d => { const x = done(d); return VAS_K.filter(([k]) => x[k] === false).map(c => stageWhat(d, c[0], c[1])).concat(isOwner() && openClaims(d) ? ['TKM claims open'] : []); };
 // A file completed by sales stays workable for a desk until that desk has completed its own part.
 const myDone = d => U.role === 'BACKEND' ? !!d.DeskDoneAt : U.role === 'CLAIMS' ? !!d.VasDoneAt : !!(d.DeskDoneAt && d.VasDoneAt);
 const workable = d => d.Status === 'Open' || (d.Status === 'Closed' && isVas());
