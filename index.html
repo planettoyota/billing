@@ -438,7 +438,7 @@ function deskOpen(d, part){
     return {key: 'document: ' + (/^Accessories invoice \d/.test(t) ? 'accessories invoice copy' : /^Customer documents not verified/.test(t) ? 'customer documents not verified' : t), lab: x}; });
   return f.concat(g).filter(x => !na[x.key] || IC_KEYS.includes(x.key));
 }
-const deskStar = (d, k) => (!deskNA(d)[k] || IC_KEYS.includes(k)) && isDeskRole() && deskReq(d, U.role === 'CLAIMS' ? 'vas' : U.role === 'BACKEND' ? 'billing' : '').concat(isOwner() ? deskReq(d, 'billing').concat(deskReq(d, 'vas')) : []).includes(k);
+const deskStar = (d, k) => (!deskNA(d)[k] || IC_KEYS.includes(k)) && isDeskRole() && deskReq(d, U.role === 'CLAIMS' ? 'vas' : U.role === 'BACKEND' ? 'billing' : '').concat(U.dual ? deskReq(d, 'vas') : []).concat(isOwner() ? deskReq(d, 'billing').concat(deskReq(d, 'vas')) : []).includes(k);
 // Haryana registration (and commercial): the RTO Disclaimer goes with the insurance proposal.
 const needsDisc = d => com(d) || hry(d);
 // field helpers: T text, N number, S select, D date, C checkbox. "show" hides a field until it applies.
@@ -567,9 +567,11 @@ const SALES_T = {
   sFinp: d => d.Status !== 'Cancelled' && fin(d) && !!d.InvoiceNo && calc(d).finDue > 0,
   sIc: d => icOpen(d)
 };
-const boardKeys = () => (BOARD[U.role] || []).map(b => b[0]);
+// 18 Dec 2026: a "Billing + EDP Desk" login (U.dual, role BACKEND) sees both desks' work together, no switching
+const myBoard = () => U.dual ? (BOARD.BACKEND || []).concat((BOARD.CLAIMS || []).filter(b => !(BOARD.BACKEND || []).some(x => x[0] === b[0]))) : BOARD[U.role];
+const boardKeys = () => (myBoard() || []).map(b => b[0]);
 function boardHtml(se){
-  const B = BOARD[U.role]; if (!B) return '';
+  const B = myBoard(); if (!B) return '';
   return B.map(([k, t]) => { const L = DB.deals.filter(d => inTab(d, k) && (!se || d.SE === se)), old = L.length ? Math.max(...L.map(age)) : 0;
     return `<button class="tile ${k === tab ? 'on' : ''} ${!L.length ? 'zero' : old > 3 ? 'hot' : ''}" data-tab="${k}"><b>${L.length}</b><span>${t}</span>${L.length ? `<small>oldest ${old ? old + (old > 1 ? ' days' : ' day') : 'today'}</small>` : '<small>nothing pending</small>'}</button>`; }).join('');
 }
@@ -627,7 +629,7 @@ function jsonp1(action, data){
     window[cb] = r => { done(); verCheck(r); r && r.ok ? res(r) : rej(new Error((r && r.error) || 'Error')); };
     s.onerror = () => { done(); rej(new Error('Network error')); };
     s.src = API + '?action=' + action + '&callback=' + cb + '&nonce=' + Date.now() +
-      '&payload=' + encodeURIComponent(JSON.stringify(Object.assign({ptk: ptTok(), dev: DEV}, AS_DESK() ? {as: AS_DESK()} : {}, data || {})));
+      '&payload=' + encodeURIComponent(JSON.stringify(Object.assign({ptk: ptTok(), dev: DEV}, data || {})));
     document.body.appendChild(s);
   });
 }
@@ -745,11 +747,11 @@ const stageWhat = (d, k, lab) => { const m = k === 'rto' ? rtoMiss(d) : k === 'p
 const deskItems = d => { const x = done(d); return DESK_K.filter(([k]) => x[k] === false).map(c => stageWhat(d, c[0], c[1])); };
 const vasItems = d => { const x = done(d); return VAS_K.filter(([k]) => x[k] === false).map(c => stageWhat(d, c[0], c[1])).concat(isOwner() && openClaims(d) ? ['TKM claims open'] : []); };
 // A file completed by sales stays workable for a desk until that desk has completed its own part.
-const myDone = d => U.role === 'BACKEND' ? !!d.DeskDoneAt : U.role === 'CLAIMS' ? !!d.VasDoneAt : !!(d.DeskDoneAt && d.VasDoneAt);
+const myDone = d => U.dual ? !!(d.DeskDoneAt && d.VasDoneAt) : U.role === 'BACKEND' ? !!d.DeskDoneAt : U.role === 'CLAIMS' ? !!d.VasDoneAt : !!(d.DeskDoneAt && d.VasDoneAt);
 const workable = d => d.Status === 'Open' || (d.Status === 'Closed' && isVas());
 function pendFor(d){ return [...new Set(pendWork(d).concat(careItems(d)))]; }
 // the other desk's pending work (Shilpa covering for Ankit, or Ankit for Shilpa)
-const otherDesk = () => U.role === 'BACKEND' ? 'CLAIMS' : U.role === 'CLAIMS' ? 'BACKEND' : '';
+const otherDesk = () => U.dual ? '' : U.role === 'BACKEND' ? 'CLAIMS' : U.role === 'CLAIMS' ? 'BACKEND' : '';
 function pendAs(d, role){ const keep = U.role; try { U.role = role; return pendWork(d); } finally { U.role = keep; } }
 function pendWork(d){
   if (U.role === 'PSF') return [];
@@ -766,8 +768,8 @@ function pendWork(d){
       : needsDisc(d) && !docsOf(d.DealID).some(x => x.Type === 'RTO Disclaimer') ? 'Upload the RTO Disclaimer to send the proposal' : 'Proposal uploaded: press "Send proposal to sales"');
     if (x.sub && !d.DeskDoneAt) { const p = deskItems(d); if (p.length) r.push(...p); else if (d.DeliveredAt) r.push('Billing part ready to complete'); }
   }
-  if (role === 'CLAIMS' && open && d.DealKind !== 'Transfer' && !d.BkOrderNo) r.push('Enter the booking order no. and date');
-  if ((role === 'CLAIMS' || role === 'OWNER') && x.sub && x.bill && !d.VasDoneAt) { const p = vasItems(d); r.push(...(p.length ? p : ['EDP desk part ready to complete'])); }
+  if ((role === 'CLAIMS' || U.dual) && open && d.DealKind !== 'Transfer' && !d.BkOrderNo) r.push('Enter the booking order no. and date');
+  if ((role === 'CLAIMS' || role === 'OWNER' || U.dual) && x.sub && x.bill && !d.VasDoneAt) { const p = vasItems(d); r.push(...(p.length ? p : ['EDP desk part ready to complete'])); }
   return [...new Set(r)];
 }
 const isDeskRole = () => ['BACKEND','CLAIMS','OWNER'].includes(U.role);   // the desk items apply when an amount is charged
@@ -861,7 +863,7 @@ function inTab(d, t){
   const open = d.Status === 'Open';
   if (t === 'pend') return pendFor(d).length > 0;
   if (t === 'cover') return !!otherDesk() && pendAs(d, otherDesk()).length > 0;
-  if (t === 'mydone') return U.role === 'BACKEND' ? !!d.DeskDoneAt : U.role === 'CLAIMS' ? !!d.VasDoneAt : !!(d.DeskDoneAt || d.VasDoneAt);
+  if (t === 'mydone') return U.dual ? !!(d.DeskDoneAt && d.VasDoneAt) : U.role === 'BACKEND' ? !!d.DeskDoneAt : U.role === 'CLAIMS' ? !!d.VasDoneAt : !!(d.DeskDoneAt || d.VasDoneAt);
   if (t === 'closed') return d.Status === 'Closed';
   if (t === 'cxl') return d.Status === 'Cancelled';
   if (t === 'bkord') return open && d.DealKind !== 'Transfer' && !d.BkOrderNo;
@@ -1003,15 +1005,7 @@ function render(){
 /* ---------- file card in the list ---------- */
 const ROLE_LABEL = {OWNER:'Owner', BACKEND:'Billing desk', CLAIMS:'EDP desk', SM:'Sales Manager', TL:'Team Leader', SE:'Sales', PSF:'PSF desk'};
 const roleLabel = () => ROLE_LABEL[U.role] || U.role;
-// 18 Dec 2026: a login with both desks (portal role "Billing + EDP Desk") works as one desk at a time, switched from the header
-const AS_DESK = () => { try { return localStorage.getItem('pt_as_desk') || ''; } catch (_) { return ''; } };
-function whoHtml(){
-  $('who').innerHTML = '· ' + esc(U.name) + ' · ' + (U.dual ? `<select id="asDesk" title="Work as" style="font-size:12px"><option value="BACKEND"${U.role === 'BACKEND' ? ' selected' : ''}>Billing desk</option><option value="CLAIMS"${U.role === 'CLAIMS' ? ' selected' : ''}>EDP desk</option></select>` : esc(roleLabel()));
-  const sel = $('asDesk'); if (sel) sel.onchange = async () => {
-    try { localStorage.setItem('pt_as_desk', sel.value); } catch (_) {}
-    await run(async () => { U = (await jsonp('login')).user; whoHtml(); tab = 'pend'; cur = null; await load(); toast('Working as ' + (U.role === 'CLAIMS' ? 'EDP desk' : 'billing desk')); });
-  };
-}
+function whoHtml(){ $('who').textContent = '· ' + U.name + ' · ' + (U.dual ? 'Billing + EDP desk' : roleLabel()); }
 // short vehicle name: "FORTUNER LEGENDER (AT),PACKAGE: 2WD 2.8L 6AT" -> "Fortuner Legender (AT)"
 function shortVeh(d){
   let v = String(d.Variant || d.Model || '').split(/,|PACKAGE/i)[0].trim();
@@ -1040,7 +1034,7 @@ function waitingOn(d){
   if (d.PropStatus === 'Requested' && open) w.push('Billing desk (insurance proposal)');
   if (x.sub && !d.DeskDoneAt) { const p = deskItems(d); w.push('Billing desk' + (p.length ? ' (' + p.slice(0, 2).join(', ') + (p.length > 2 ? ' +' + (p.length - 2) : '') + ')' : ' (complete part)')); }
   if (x.sub && x.bill && !d.VasDoneAt) { const p = edpPending(d).map(e => e[1]); w.push('EDP desk' + (p.length ? ' (' + p.join(', ') + ')' : ' (complete part)')); }
-  const mine = U.role === 'BACKEND' ? /^Billing desk/ : U.role === 'CLAIMS' ? /^EDP desk/ : null;
+  const mine = U.dual ? /^(Billing|EDP) desk/ : U.role === 'BACKEND' ? /^Billing desk/ : U.role === 'CLAIMS' ? /^EDP desk/ : null;
   return [...new Set(w)].filter(t => !mine || !mine.test(t)).filter(t => !(own(d) && ['SE','TL','SM'].includes(U.role) && t.indexOf(d.SE + ' (') === 0));
 }
 const EDP_K = [['ew','EW'],['acc','Accessories'],['tg','T-Gloss'],['ts','T-Smile'],['dn','DN']];
@@ -1220,7 +1214,7 @@ function renderDetail(){
   if (!d.SubmittedAt && !d.InvoiceOK && d.ReturnNote) h += `<div class="sum"><span class="miss">Sent back by the billing desk:</span> ${esc(d.ReturnNote)}</div>`;
   // Print forms: the billing desk sees the consent and the Billing Order Form (consent ticked), the claims desk the Billing
   // Order Form and the declaration (Billing Order Form ticked); "Other forms" shows the rest.
-  const role = U.role, primary = role === 'BACKEND' ? ['consent','bo'] : role === 'CLAIMS' ? ['bo','decl'] : null, tick = role === 'BACKEND' ? ['consent'] : role === 'CLAIMS' ? ['bo'] : null;
+  const role = U.role, primary = U.dual ? ['consent','bo','decl'] : role === 'BACKEND' ? ['consent','bo'] : role === 'CLAIMS' ? ['bo','decl'] : null, tick = U.dual ? ['consent','bo'] : role === 'BACKEND' ? ['consent'] : role === 'CLAIMS' ? ['bo'] : null;
   const fList = FORMS.filter(([k]) => (k !== 'rcpt' || auth(d)) && (k !== 'war' || ewTaken(d)) && (k !== 'noew' || !ewTaken(d)));
   const fRow = ([k,t]) => LATE_FORMS.includes(k) && !d.BillFinalAt
       ? `<label class="ck mut"><input type="checkbox" data-form="${k}" disabled>${t} <small>(after the billing details are final)</small></label>`
@@ -1232,9 +1226,9 @@ function renderDetail(){
   // "Complete my part" at the top for the desks
   let partTop = '';
   if (role === 'BACKEND' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop = `<div class="card"><h3>Billing part</h3><div class="sum">${deskItems(d).length ? 'Still pending: <b>' + esc(deskItems(d).join(', ')) + '</b>. ' : 'Nothing is pending. '}The claims desk completes its own part, and sales completes the file.<br>${partHtml(d, 'billing')}</div></div>`;
-  if (role === 'CLAIMS' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop = `<div class="card"><h3>EDP desk part</h3><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>. ' : 'Nothing is pending. '}The billing desk completes its own part.<br>${partHtml(d, 'vas')}</div></div>`;
+  if ((role === 'CLAIMS' || U.dual) && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<div class="card"><h3>EDP desk part</h3><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>. ' : 'Nothing is pending. '}The billing desk completes its own part.<br>${partHtml(d, 'vas')}</div></div>`;
   // covering for the other desk: its part, folded, under one's own
-  if (role === 'BACKEND' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>EDP desk part</b> <span class="mut">(cover for the EDP desk)</span> ${d.VasDoneAt ? '<span class="chip ok">Done</span>' : vasItems(d).length ? '<span class="chip">' + vasItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'vas', true)}</div></details>`;
+  if (role === 'BACKEND' && !U.dual && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>EDP desk part</b> <span class="mut">(cover for the EDP desk)</span> ${d.VasDoneAt ? '<span class="chip ok">Done</span>' : vasItems(d).length ? '<span class="chip">' + vasItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'vas', true)}</div></details>`;
   if (role === 'CLAIMS' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>Billing part</b> <span class="mut">(cover for the billing desk)</span> ${d.DeskDoneAt ? '<span class="chip ok">Done</span>' : deskItems(d).length ? '<span class="chip">' + deskItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${deskItems(d).length ? 'Still pending: <b>' + esc(deskItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'billing', true)}</div></details>`;
   let deskCard = '', vasCard = '';
   if (isBack() && workable(d)) {
@@ -1284,7 +1278,7 @@ function renderDetail(){
     SEC[s.k] = card(s.k, s.t + (s.sum ? ` <span class="chip ok">Total ${rs(calc(d).total)}</span>` : '') + (s.k === 'ins' && dlr(d) ? ` <span class="chip ${pst === 'Signed' || pst === 'Ready' ? 'ok' : pst ? '' : 'na'}">Proposal: ${pst || 'not requested'}</span>` : '') + (s.k === 'ic' ? (d.IcActDate ? ` <span class="chip ok">✓ Activated ${esc(fd(d.IcActDate))}</span>` : naOf(d).IcActDate ? ' <span class="chip na">Not applicable</span>' : ' <span class="chip warn">Not activated yet</span>') : ''), body);
   });
   // order of the cards: the desks see their own work first
-  const order = role === 'BACKEND' ? ['docs','print','desk','pol','rto']
+  const order = U.dual ? ['docs','print','desk','pol','rto','book','dn','ew','acc','tg','ts'] : role === 'BACKEND' ? ['docs','print','desk','pol','rto']
     : role === 'CLAIMS' ? ['docs','print','book','dn','ew','acc','tg','ts'] : ['print','desk','vas'];
   const put = k => k === 'print' ? printCard : k === 'desk' ? deskCard : k === 'vas' ? vasCard : (SEC[k] || '');
   h += careCard(d) + partTop + closedSum + vbar + enqCard(d) + order.map(put).join('') + epcCard(d) + finCard(d) + SECTIONS.map(x => x.k).filter(k => !order.includes(k)).map(put).join('');
@@ -2967,7 +2961,7 @@ $('newBtn').onclick = async () => { if (await flushSave()) newDealForm(); };
 const canDash = () => U && ['OWNER','SM','TL','SE','BACKEND','CLAIMS'].includes(U.role);
 const DASH = {view: 's2', mon: 0};
 // the desks' own work on the dashboard (10 Dec 2026): the billing desk's items, the EDP desk's items; the owner and the Sales Manager see both
-const dWorkKeys = () => U.role === 'BACKEND' ? DESK_K : U.role === 'CLAIMS' ? VAS_K.filter(([k]) => k !== 'ic') : ['OWNER','SM'].includes(U.role) ? DESK_K.filter(([k]) => k !== 'bill').concat(VAS_K.filter(([k]) => k !== 'ic')) : [];
+const dWorkKeys = () => U.dual ? DESK_K.concat(VAS_K.filter(([k]) => k !== 'ic')) : U.role === 'BACKEND' ? DESK_K : U.role === 'CLAIMS' ? VAS_K.filter(([k]) => k !== 'ic') : ['OWNER','SM'].includes(U.role) ? DESK_K.filter(([k]) => k !== 'bill').concat(VAS_K.filter(([k]) => k !== 'ic')) : [];
 const dWorkSince = (d, k) => String((k === 'ic' ? icStart(d) : ['docs','bill'].includes(k) ? (d.SubmittedAt || d.CreatedAt) : (d.InvoiceDate || d.SubmittedAt || d.CreatedAt)) || '').slice(0, 10);
 const DSTG = [['With sales','Not submitted to billing'],['Insurance proposal','Requested from the billing desk'],['Awaiting invoice','Submitted, invoice not made'],['RTO & registration','Invoiced, registration pending'],['Ready to deliver','Invoiced, not delivered yet'],['Delivered','Handed over in the month']];
 // the stage of an open file, and the date it entered that stage
@@ -3013,7 +3007,7 @@ function dashHtml(){
       <td class="r"><span class="nw days ${deliveredView ? '' : n > 3 ? 'rr' : n >= 2 ? 'w' : ''}">${deliveredView ? esc(fd(dSince(d, 5))) : n ? n + (n > 1 ? ' days' : ' day') : 'Today'}</span></td></tr>`; }).join('') : `<tr><td colspan="4" class="emp">Nothing pending here</td></tr>`;
   const chip = (v, t, n, hot) => `<div class="stg wk ${DASH.view === v ? 'on' : ''} ${hot ? 'hot' : ''}" data-v="${v}"><div class="n">${n}</div><div class="t">${t}</div></div>`;
   const icOld = IC.length ? dDays(dWorkSince(IC[0], 'ic')) : 0;
-  const work = WK.length ? `<section class="dp"><div class="ph"><h2>${U.role === 'BACKEND' ? 'Billing desk work' : U.role === 'CLAIMS' ? 'EDP desk work' : 'Desk work pending'}</h2><span class="hm">Tap to see the files</span></div><div class="wks">${WK.map(w => chip('w:' + w[0], w[1], w[2].length, w[2].length && dDays(dWorkSince(w[2][0], w[0])) > 3)).join('')}${U.role === 'CLAIMS' ? chip('w:ic', 'i-Connect activation', IC.length, icOld > 3) : ''}</div></section>` : '';
+  const work = WK.length ? `<section class="dp"><div class="ph"><h2>${U.dual ? 'Billing and EDP desk work' : U.role === 'BACKEND' ? 'Billing desk work' : U.role === 'CLAIMS' ? 'EDP desk work' : 'Desk work pending'}</h2><span class="hm">Tap to see the files</span></div><div class="wks">${WK.map(w => chip('w:' + w[0], w[1], w[2].length, w[2].length && dDays(dWorkSince(w[2][0], w[0])) > 3)).join('')}${U.role === 'CLAIMS' ? chip('w:ic', 'i-Connect activation', IC.length, icOld > 3) : ''}</div></section>` : '';
   const icCard = U.role === 'CLAIMS' ? '' : `<section class="dp"><div class="ph"><h2>i-Connect activation pending</h2><span>${IC.length ? (icOld ? 'oldest ' + icOld + (icOld > 1 ? ' days' : ' day') : 'all from today') : 'none'}</span></div><div class="wks">${chip('w:ic', IC.length === 1 ? 'car to activate' : 'cars to activate', IC.length, icOld > 3)}</div></section>`;
   // each sales executive: open files by stage, delivered in the month
   const T = {};
@@ -3031,7 +3025,7 @@ function dashHtml(){
       <div class="row"><span>From financiers<small>${fl(fi.length, 'disbursement')} awaited</small></span><b>${dRs(sum(fi, d => calc(d).finDue))}</b></div>
       <div class="row"><span>TKM claims<small>${fl(cl.length, 'claim')} not yet received</small></span><b>${dRs(sum(cl, c => num(c.Amount)))}</b></div></section>`;
   }
-  const scope = U.role === 'TL' ? 'Your team' : U.role === 'SE' ? 'Your files' : U.role === 'BACKEND' ? 'Billing desk' : U.role === 'CLAIMS' ? 'EDP desk' : 'All teams';
+  const scope = U.role === 'TL' ? 'Your team' : U.role === 'SE' ? 'Your files' : U.dual ? 'Billing and EDP desk' : U.role === 'BACKEND' ? 'Billing desk' : U.role === 'CLAIMS' ? 'EDP desk' : 'All teams';
   const teamOn = !['SE','BACKEND','CLAIMS'].includes(U.role);
   return `<div class="dw"><div class="dtop"><div class="dbr"><div class="dmk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="12" rx="10" ry="6.6"/><ellipse cx="12" cy="9.6" rx="5.6" ry="3.2"/><ellipse cx="12" cy="13" rx="2.2" ry="5.5"/></svg></div>
     <div><h1>Billing dashboard</h1><p>Planet Toyota, Narnaul · ${scope} · ${esc(new Date().toLocaleDateString('en-IN', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}))}</p></div></div>
