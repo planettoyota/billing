@@ -627,7 +627,7 @@ function jsonp1(action, data){
     window[cb] = r => { done(); verCheck(r); r && r.ok ? res(r) : rej(new Error((r && r.error) || 'Error')); };
     s.onerror = () => { done(); rej(new Error('Network error')); };
     s.src = API + '?action=' + action + '&callback=' + cb + '&nonce=' + Date.now() +
-      '&payload=' + encodeURIComponent(JSON.stringify(Object.assign({ptk: ptTok(), dev: DEV}, data || {})));
+      '&payload=' + encodeURIComponent(JSON.stringify(Object.assign({ptk: ptTok(), dev: DEV}, AS_DESK() ? {as: AS_DESK()} : {}, data || {})));
     document.body.appendChild(s);
   });
 }
@@ -1003,6 +1003,15 @@ function render(){
 /* ---------- file card in the list ---------- */
 const ROLE_LABEL = {OWNER:'Owner', BACKEND:'Billing desk', CLAIMS:'EDP desk', SM:'Sales Manager', TL:'Team Leader', SE:'Sales', PSF:'PSF desk'};
 const roleLabel = () => ROLE_LABEL[U.role] || U.role;
+// 18 Dec 2026: a login with both desks (portal role "Billing + EDP Desk") works as one desk at a time, switched from the header
+const AS_DESK = () => { try { return localStorage.getItem('pt_as_desk') || ''; } catch (_) { return ''; } };
+function whoHtml(){
+  $('who').innerHTML = '· ' + esc(U.name) + ' · ' + (U.dual ? `<select id="asDesk" title="Work as" style="font-size:12px"><option value="BACKEND"${U.role === 'BACKEND' ? ' selected' : ''}>Billing desk</option><option value="CLAIMS"${U.role === 'CLAIMS' ? ' selected' : ''}>EDP desk</option></select>` : esc(roleLabel()));
+  const sel = $('asDesk'); if (sel) sel.onchange = async () => {
+    try { localStorage.setItem('pt_as_desk', sel.value); } catch (_) {}
+    await run(async () => { U = (await jsonp('login')).user; whoHtml(); tab = 'pend'; cur = null; await load(); toast('Working as ' + (U.role === 'CLAIMS' ? 'EDP desk' : 'billing desk')); });
+  };
+}
 // short vehicle name: "FORTUNER LEGENDER (AT),PACKAGE: 2WD 2.8L 6AT" -> "Fortuner Legender (AT)"
 function shortVeh(d){
   let v = String(d.Variant || d.Model || '').split(/,|PACKAGE/i)[0].trim();
@@ -2580,7 +2589,7 @@ async function ptLogin() {
   NAME = U.name;
   ptGateHide();
   $('login').classList.add('hide'); $('app').classList.remove('hide');
-  $('who').textContent = '· ' + U.name + ' · ' + roleLabel();
+  whoHtml();
   lastUse = Date.now();
   await run(load);
 }
@@ -2591,7 +2600,7 @@ async function login(name, pin){
     try { U = (await jsonp('login')).user; } catch (e) { PIN = ''; store.clear(); throw e; }
     store.set('dfname', name); store.set('dfpin', pin);
     $('login').classList.add('hide'); $('app').classList.remove('hide');
-    $('who').textContent = '· ' + U.name + ' · ' + roleLabel();
+    whoHtml();
     lastUse = Date.now();
     await load();
   });
