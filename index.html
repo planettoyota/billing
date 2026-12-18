@@ -440,14 +440,13 @@ const T = (k, x) => Object.assign({k, t:'text'}, x), N = (k, x) => Object.assign
 // Firm / company customers. A proprietorship uses the proprietor's own PAN, so the PAN-Aadhaar link rules still apply.
 const CUST_TYPES = ['Proprietorship Firm','Partnership Firm','Private Limited Company','Public Limited Company','LLP','Trust / Society / Others'];   // the kinds of corporate customer
 const corp = v => v.CustCat === 'Corporate' || (!!v.CustType && v.CustType !== 'Individual'), indiv = v => !corp(v), linkNA = v => corp(v) && v.CustType !== 'Proprietorship Firm';
-// Proof of the firm itself, by customer type (compulsory). Proprietorship firms need none beyond PAN / GST.
-const FIRM_PROOF = {'Partnership Firm':'Partnership deed','Private Limited Company':'Certificate of incorporation','Public Limited Company':'Certificate of incorporation','LLP':'LLP incorporation certificate','Trust / Society / Others':'Registration / affiliation proof'};
-const CORP_DOCS = ['Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','Partnership deed','Certificate of incorporation','LLP incorporation certificate','Registration / affiliation proof'];
+// Proof of the firm itself (18 Dec 2026): the GST certificate when a GST number is given, otherwise the MSME (Udyam)
+// certificate; a trust / society without GST gives its registration proof. Partnership deed and certificate of incorporation are no longer asked for.
+const CORP_DOCS = ['Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','MSME certificate','Registration / affiliation proof'];
 function corpDocs(v){
   if (!corp(v)) return [];
   const r = ['Firm / company PAN','Signatory Aadhaar','Signatory PAN'];
-  if (gstNo(v)) r.push('GST certificate');
-  if (FIRM_PROOF[v.CustType]) r.push(FIRM_PROOF[v.CustType]);
+  r.push(gstNo(v) ? 'GST certificate' : v.CustType === 'Trust / Society / Others' ? 'Registration / affiliation proof' : 'MSME certificate');
   return r;
 }
 const YN = ['No','Yes'];
@@ -532,7 +531,7 @@ const VAS_F = ['EWNo','EWDate','AccInvoiceNo','AccInvoiceAmt','TGlossNo','TGloss
 const LINE_FIELDS = [T('No'),{k:'Date',t:'date'},N('Amount')];
 const CLAIM_FIELDS = [T('Type'),N('Amount'),S('Status',['To be filed','Filed','Approved','Received','Rejected']),D('FiledDate'),T('TKMRef'),D('ReceivedDate'),T('Remarks')];
 const PAY_FIELDS = [D('Date'),N('Amount'),T('ReceiptNo'),S('Mode',['Cash','UPI','Cheque','RTGS / NEFT','Card'])];
-const DOC_TYPES = ['Aadhaar','PAN / Form 60','Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','Partnership deed','Certificate of incorporation','LLP incorporation certificate','Registration / affiliation proof','PAN-Aadhaar link status','Finance DO','Rent Agreement','Insurance policy','Other'];   // customer documents, uploaded by sales
+const DOC_TYPES = ['Aadhaar','PAN / Form 60','Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','MSME certificate','Registration / affiliation proof','PAN-Aadhaar link status','Authorised person ID','Finance DO','Rent Agreement','Insurance policy','Other'];   // customer documents, uploaded by sales
 const AADHAAR_PARTS = ['Aadhaar','Aadhaar (front)','Aadhaar (back)'];   // one picture of the whole card, or front and back
 const DESK_DOCS = ['Insurance policy','Tax receipt','TRC certificate','RTO Disclaimer'];   // uploaded by the billing desk
 const VAS_DOCS = ['CTDMS invoice','Ext. warranty certificate','Accessories invoice','T-Gloss CTDMS invoice','T-Gloss Tally invoice','T-Smile certificate'];   // EDP desk documents, uploaded by the claims desk
@@ -1414,11 +1413,11 @@ function docsHtml(d){
     (rmOk('Aadhaar') ? `<button data-act="rmDoc" data-doc="${esc(x.DocID)}" data-type="${esc(t)}" title="Remove this copy">✕</button>` : '')).join('')).join('');
   const aRow = `<div class="doc"><span class="t">Aadhaar *${miss.includes('Aadhaar') && (have0.has('Aadhaar (front)') || have0.has('Aadhaar (back)')) ? ' <span class="miss">' + (have0.has('Aadhaar (front)') ? 'back' : 'front') + ' side missing</span>' : ''}</span>${ad || (miss.includes('Aadhaar') ? '<span class="miss">Missing</span>' : '')}` +
     (salesUp ? `<button data-act="upload" data-type="Aadhaar">Full card</button><button data-act="upload" data-type="Aadhaar (front)">Front</button><button data-act="upload" data-type="Aadhaar (back)">Back</button>` : '') + `</div>`;
-  const salesT = DOC_TYPES.filter(t => t !== 'Aadhaar' && (corp(d) || !CORP_DOCS.includes(t) || have0.has(t)) && (!corp(d) || t !== 'PAN / Form 60' || have0.has(t)) && (CORP_DOCS.includes(t) ? corpDocs(d).includes(t) || have0.has(t) : true) && (have0.has(t) && !(t === 'Insurance policy' && d.InsBy !== 'Customer self') || (t === 'Finance DO' ? fin(d) : t === 'Rent Agreement' ? rented(d) : t === 'Insurance policy' ? d.InsBy === 'Customer self' : t === 'PAN-Aadhaar link status' ? !noPan(d) : true)));
+  const salesT = DOC_TYPES.filter(t => t !== 'Aadhaar' && (corp(d) || !CORP_DOCS.includes(t) || have0.has(t)) && (!corp(d) || t !== 'PAN / Form 60' || have0.has(t)) && (CORP_DOCS.includes(t) ? corpDocs(d).includes(t) || have0.has(t) : true) && (have0.has(t) && !(t === 'Insurance policy' && d.InsBy !== 'Customer self') || (t === 'Finance DO' ? fin(d) : t === 'Rent Agreement' ? rented(d) : t === 'Insurance policy' ? d.InsBy === 'Customer self' : t === 'Authorised person ID' ? auth(d) : t === 'PAN-Aadhaar link status' ? !noPan(d) : true)));
   const known = new Set(DOC_TYPES.concat(AADHAAR_PARTS, DESK_DOCS, VAS_DOCS, ['Insurance proposal', 'Signed insurance proposal']));
   const extra = [...have0].filter(t => !known.has(t) && !ACC_DOC.test(t));
   let rows = `<p class="mut" style="margin:0 0 4px"><b>Customer documents</b> (uploaded by sales)</p>` + (corp(d) && !have0.has('Aadhaar') && !have0.has('Aadhaar (front)') ? '' : aRow) +
-    salesT.map(t => row(t, salesUp || (t === 'Insurance policy' && deskUp), t === 'Finance DO' ? ' <span class="mut">(optional)</span>' : t === 'Insurance policy' ? (have0.has(t) ? '' : ' <span class="miss">needed to complete the file</span>') : '')).join('') +
+    salesT.map(t => row(t, salesUp || (t === 'Insurance policy' && deskUp), t === 'Finance DO' ? ' <span class="mut">(optional)</span>' : t === 'Authorised person ID' ? (have0.has(t) ? '' : ' <span class="miss">needed before delivery</span>') : t === 'Insurance policy' ? (have0.has(t) ? '' : ' <span class="miss">needed to complete the file</span>') : '')).join('') +
     extra.map(t => row(t, false)).join('');
   rows += `<p class="mut" style="margin:10px 0 4px"><b>Billing desk documents</b></p>` + DESK_DOCS.filter(t => !(t === 'Insurance policy' && d.InsBy === 'Customer self')).map(t => row(t, deskUp)).join('');
   if (isVas()) {   // EDP desk documents: one accessories invoice copy for every accessories invoice entered
@@ -1722,14 +1721,14 @@ const FORM = {
     const sales = [
       corp(d) ? ['Firm / company name, type and authorised signatory entered:', all('Customer','Mobile','SigName','SigDesig'), d.CustType] : ['Customer name, S/o D/o W/o, mobile and date of birth entered', all('Customer','Relation','Mobile','DOB')],
       ['Billing and shipping address entered', all('Address','TempAddress')],
-      ...(corp(d) ? [['Firm / company documents uploaded (PAN, registration proof, signatory Aadhaar and PAN' + (d.CustType !== 'Proprietorship Firm' ? ', authority letter' : '') + ')', corpDocs(d).every(has)]]
+      ...(corp(d) ? [['Firm / company documents uploaded (PAN, GST or MSME certificate, signatory Aadhaar and PAN' + (d.CustType !== 'Proprietorship Firm' ? ', authority letter' : '') + ')', corpDocs(d).every(has)]]
         : [['Aadhaar card copy uploaded (whole card, or front and back)', haveTypes(d).has('Aadhaar')], ['PAN card / Form 60 copy uploaded', has('PAN / Form 60')]]),
       ['PAN Card &amp; Aadhaar Card link status checked on the income tax portal and proof uploaded:', noPan(d) || linkNA(d) ? null : !!d.LinkStatus && has('PAN-Aadhaar link status'), noPan(d) ? 'No PAN (Form 60)' : d.LinkStatus],
       ['Finance DO uploaded (finance cases, optional)', fin(d) ? (has('Finance DO') || '') : null], ['Rent agreement uploaded (shipping address different)', rented(d) ? has('Rent Agreement') : null],
       ['Insurance type and tenure selected:', all('Usage') && (!dlr(d) || all('InsTenure')), [d.Usage, d.InsTenure].filter(Boolean).join(', ')],
       ['Insurance policy:', dlr(d) ? !!d.PolicyNo : d.InsBy === 'Customer self' ? has('Insurance policy') : null, dlr(d) ? [d.Insurer, d.PolicyNo].filter(Boolean).join(', ') : d.InsBy === 'Customer self' ? 'Customer-arranged: policy copy' : ''],
       ['Order booking form, billing order form, consent and manufacturing confirmation signed by the customer', ''],
-      ['Delivery person details entered; ID and consent taken for an authorised person', d.DeliveryBy ? (auth(d) ? all('AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo') : true) : '']];
+      ['Delivery person details entered; ID uploaded and consent taken for an authorised person', d.DeliveryBy ? (auth(d) ? all('AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo') && has('Authorised person ID') : true) : '']];
     const back = [
       ['Uploaded documents checked and verified', d.DocsVerified === 'Yes'],
       ['PAN Card &amp; Aadhaar Card link status verified; TCS rate is correct:', '', c.tcs ? c.rate + '%' : 'TCS not applicable'],
