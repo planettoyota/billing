@@ -1175,7 +1175,7 @@ function renderDetail(){
   if (d) delete R.dataset.form;
   if (!d) { R.classList.remove('open'); R.innerHTML = '<div class="empty">Select a file</div>'; R.dataset.deal = ''; VIEW.id = ''; hdrFile(null); return; }
   const keep = R.dataset.deal === d.DealID ? allChanged(d) : {};   // anything typed but not saved yet stays on the screen
-  if (R.dataset.deal !== d.DealID) { amendOn = false; showAllForms = false; }
+  if (R.dataset.deal !== d.DealID) { amendOn = false; showAllForms = false; addrOn = false; }
   hdrFile(d);
   R.classList.add('open');
   if (d.DealKind === 'Transfer') { const same = R.dataset.deal === d.DealID, t0 = same ? R.scrollTop : 0, typed = same ? snapForm(R) : null; R.innerHTML = transferHtml(d); if (typed) putForm(R, typed); R.dataset.deal = d.DealID; VIEW.id = d.DealID; VIEW.base = Object.assign({}, d); R.scrollTop = t0; return; }
@@ -1183,6 +1183,8 @@ function renderDetail(){
   let h = `<div class="dhead"><button class="back" data-act="back">‹ Back</button><div>
     <h2>${esc(d.Customer)}</h2><div class="sub">${refNo(d)}${d.Mobile ? ` · <a href="tel:${esc(d.Mobile)}">${esc(mobFmt(d.Mobile))}</a>` : ''} · ${esc(d.SE)} · ${esc(stText(d.Status))} · opened ${esc(d.CreatedAt)}</div></div></div>`;
   if (!['PSF','CLAIMS'].includes(U.role) && d.Status !== 'Cancelled') h += `<div style="margin:-4px 0 10px"><button class="sm" data-act="anotherVeh">+ Another vehicle for this customer</button></div>`;
+  // 18 Dec 2026: after submission only the billing desk / owner changes the address, in this same file (no second file)
+  if (isBack() && d.SubmittedAt && d.Status !== 'Cancelled') h += addrOn ? addrForm(d) : `<div style="margin:-4px 0 10px"><button class="sm" data-act="adOpen">Change address (customer's request)</button></div>`;
   if (SECTIONS.some(s => s.f && s.f.some(f => f.k[0] !== '_' && !f.ro && canEdit(f.k, d)))) h += `<div id="asBar" class="asbar">${asText()}</div>`;
   if (deskOnly() && withSales(d)) h += `<div class="sum"><b>With sales: not submitted yet.</b> You can view this file. It opens for your work after ${esc(d.SE || 'sales')} submits it to billing.</div>`;
   h += nextBanner(d);
@@ -1303,7 +1305,24 @@ function renderDetail(){
 }
 // Cost sheet amendments: after the billing details are final, prices change only here. Each amendment keeps the old
 // and new figures and the reason, and can be printed for the customer to sign.
-let amendOn = false, showAllForms = false;
+let amendOn = false, showAllForms = false, addrOn = false;
+const ADDR_REASONS = ['Customer shifted', 'Wrong address given', 'Billing in another name / firm', 'Shipping address changed', 'Other'];
+function addrForm(d){
+  const inv = !!(d.InvoiceNo || d.InvoiceOK), same = !(d.TempAddress || '').trim() || (d.TempAddress || '').trim() === (d.Address || '').trim();
+  const todo = [d.PolicyNo || d.PropStatus ? 'the insurance proposal / policy (correct the address with the insurer)' : '', d.RtoAppNo ? 'the RTO application' : '', inv ? 'the tax invoice: a credit note and a new invoice are needed' : ''].filter(Boolean);
+  return `<div class="card" data-addr style="margin:-4px 0 12px;border:2px solid var(--warn,#d97706)"><h3 style="margin-top:0">Change address</h3>
+    <p class="mut" style="margin:0 0 8px">For the same customer and booking. The old address stays in the file history.</p>
+    <label>Billing address with PIN code<textarea id="adAddr" rows="3">${esc(d.Address || '')}</textarea></label>
+    <label>PIN code<input id="adPin" inputmode="numeric" maxlength="6" value="${esc(d.PIN || '')}"></label>
+    <label class="ck"><input type="checkbox" id="adSame" ${same ? 'checked' : ''}> Shipping address same as billing address</label>
+    <label id="adShipL" style="${same ? 'display:none' : ''}">Shipping address<textarea id="adShip" rows="3">${esc(same ? '' : d.TempAddress || '')}</textarea></label>
+    <label>Reason<select id="adWhy"><option value="">Choose…</option>${ADDR_REASONS.map(r => `<option>${esc(r)}</option>`).join('')}</select></label>
+    <label>Note<input id="adNote" placeholder="Optional (needed for Other)"></label>
+    ${inv ? `<p class="miss" style="margin:8px 0 4px">The tax invoice is already made. GST does not allow editing it: issue a credit note and a new invoice, then enter both.</p>
+    <label>Credit note no.<input id="adCn"></label><label>New invoice no.<input id="adNi"></label>` : ''}
+    ${todo.length ? `<p class="mut" style="margin:8px 0">After saving, also redo: ${todo.map(esc).join('; ')}. Upload the new address proof in Documents.</p>` : `<p class="mut" style="margin:8px 0">Upload the new address proof in Documents.</p>`}
+    <p><button data-act="adSave">Save address change</button> <button class="sm" data-act="adCancel">Cancel</button></p></div>`;
+}
 const ewTaken = d => num(d.EWAmt) > 0;
 // Desk sections: what sales charged next to the actual amount; a shortfall is shown large in red.
 function diffHtml(label, sales, actual){
@@ -2585,7 +2604,9 @@ function custHitHtml(){
   if (NEW_COPY && /^SD-/.test(NEW_COPY)) return `<div class="sum">Name, address, PAN and GST no. will be copied from the earlier sale (chassis <b>${esc(NEW_COPY.slice(3))}</b>, Sales Data sheet). Upload the KYC documents in the new file. <button type="button" class="sm" data-act="custNoCopy">Do not copy</button></div>`;
   if (NEW_COPY) return `<div class="sum">Customer details and KYC documents (Aadhaar, PAN, GST…) will be copied from file <b>${esc(NEW_COPY)}</b>. Only the vehicle is new. <button type="button" class="sm" data-act="custNoCopy">Do not copy</button></div>`;
   if (!CUST_HITS || !CUST_HITS.length) return '';
-  return `<div class="sum"><b>This customer has bought from us before.</b> Copy the customer details and KYC documents from an earlier file:` +
+  const openF = CUST_HITS.filter(f => f.open && !f.delivered && !f.sheet);   // 18 Dec 2026: no second file for an address change
+  const warn = openF.length ? `<div class="sum" style="border-color:#dc2626"><b class="miss">File${openF.length > 1 ? 's' : ''} ${openF.map(f => esc(f.id)).join(', ')} for this customer ${openF.length > 1 ? 'are' : 'is'} still open.</b> If the customer has only changed the address, do not make a new file: ask the billing desk to use "Change address" in that file. Make a new file only for another vehicle.</div>` : '';
+  return warn + `<div class="sum"><b>This customer has bought from us before.</b> Copy the customer details and KYC documents from an earlier file:` +
     CUST_HITS.map(f => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:6px 0;margin-top:6px"><span><b>${esc(f.customer)}</b> · ${esc(f.model || '')} · ${f.sheet ? `Sales Data sheet · chassis ${esc(f.id.slice(3))}${f.atText ? ' · invoiced ' + esc(f.atText) : ''}${f.so ? ' · sold by ' + esc(f.so) : ''}` : `${esc(f.id)} · ${esc(fd(f.at))}${f.delivered ? ' · delivered' : f.open ? ' · open' : ''}${f.kyc ? ` · ${f.kyc} document${f.kyc > 1 ? 's' : ''}` : ''}`}</span><button type="button" class="sm pri" data-act="custCopy" data-id="${esc(f.id)}">Copy</button></div>`).join('') + '</div>';
 }
 async function custLook(mob){
@@ -3032,6 +3053,7 @@ $('right').addEventListener('toggle', e => { const k = e.target.dataset && e.tar
 $('right').addEventListener('click', e => { const sm = e.target.closest('summary'), dt = sm && sm.parentElement; const k = dt && dt.tagName === 'DETAILS' && dt.dataset.sec; if (k) { if (dt.open) openSecs.delete(k); else openSecs.add(k); } }, true);
 $('right').addEventListener('change', e => {
   const el = e.target, box = el.closest('[data-grid]');
+  if (el.id === 'adSame') { const l = $('adShipL'); if (l) l.style.display = el.checked ? 'none' : ''; return; }
   if (el.closest('[data-line]')) return asLater(400);
   if (!box) return;
   if (el.hasAttribute('data-same') || el.hasAttribute('data-finsel') || CTL.includes(el.dataset.k)) regrid(box, el.dataset.k);
@@ -3279,6 +3301,23 @@ $('right').onclick = async e => {
     run(async () => { await flushSave(); const r = await jsonp('complete', {id: cur}); putDeal(r.deal); render(); toast('File completed'); autoSync(r.deal.DealID); });
   }
   else if (act === 'moreForms') { showAllForms = true; render(); }
+  else if (act === 'adOpen') { addrOn = true; render(); }
+  else if (act === 'adCancel') { addrOn = false; render(); }
+  else if (act === 'adSave') {
+    const v = id => (($(id) || {}).value || '').trim(), same = $('adSame').checked;
+    const fields = {Address: v('adAddr'), PIN: v('adPin'), TempAddress: same ? v('adAddr') : v('adShip')};
+    if (!fields.Address) return toast('Enter the billing address');
+    if (!same && !fields.TempAddress) return toast('Enter the shipping address, or tick "same as billing address"');
+    if (!v('adWhy')) return toast('Choose the reason for the change');
+    if (v('adWhy') === 'Other' && v('adNote').length < 3) return toast('Write the reason for the change');
+    if ($('adCn') && (!v('adCn') || !v('adNi'))) return toast('Enter the credit note no. and the new invoice no.');
+    if (!confirm('Change the address in file ' + d.DealID + '?\n\nBilling: ' + fields.Address + '\nShipping: ' + (same ? 'same as billing' : fields.TempAddress))) return;
+    run(async () => {
+      const r = await jsonp('changeAddress', {id: cur, fields, reason: v('adWhy'), note: v('adNote'), creditNote: v('adCn'), newInvoice: v('adNi')});
+      putDeal(r.deal); addrOn = false; render();
+      toast('Address changed' + (r.todo && r.todo.length ? '. Also redo: ' + r.todo.join('; ') : ''));
+    });
+  }
   else if (act === 'amOpen') { amendOn = true; openSecs.add('price'); render(); }
   else if (act === 'amCancel') { amendOn = false; render(); }
   else if (act === 'amSave') {
