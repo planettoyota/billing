@@ -500,7 +500,7 @@ const SECTIONS = [
   {k:'exch',t:'Exchange',f:[S('Exchange',YN),T('ExOwner',{show:exc}),T('ExRelation',{show:exc}),T('ExModel',{show:exc}),T('ExYear',{show:exc}),T('ExChassis',{show:exc}),T('ExRegNo',{show:exc}),N('OldCarValue',{show:exc})]},
   {k:'pay'},
   {k:'docs'},
-  {k:'staff',t:'Sales Executive & Team Leader',f:[S('SEName',null,{of:v=>staffPick(v.SEName, () => true)}),S('TL',null,{of:v=>staffPick(v.TL, p => ['TL','SM','OWNER'].includes(p.r))})]},   // optional; picked from the active staff list (5 Dec 2026)
+  {k:'staff',t:'Sales Executive & Team Leader',f:[S('SEName',null,{of:v=>staffPick(v.SEName, () => true)}),S('TL',null,{of:v=>staffPick(v.TL, p => ['TL','SM','OWNER'].includes(p.r))})]},   // picked from the active staff list (5 Dec 2026); TL compulsory from 19 Dec 2026, SO optional
   // billing details: filled by sales at the end, after the file is final (cost sheet, vehicle, delivery)
   {k:'price',t:'Price & charges (₹)',sum:1,f:[N('ExShowroom'),N('Discount'),{k:'_net',t:'net'},N('EWAmt'),N('InsAmt'),N('RegCharges'),N('AccAmt'),N('TGlossAmt'),N('Fastag'),N('HSRPGarnish'),N('TsmileAmt'),N('OtherCharges')]},
   {k:'bill',t:'Vehicle & billing',f:[T('Chassis',{ro:1}),T('EngineNo',{ro:1}),T('Suffix',{ro:1}),T('MfgYear',{ro:1})]},   // filled by picking from stock
@@ -2004,6 +2004,7 @@ function reqKeys(d){
   if (exc(d)) need.push('ExOwner','ExRelation','ExModel','ExYear','ExChassis','ExRegNo','OldCarValue');
   if (calc(d).ex >= 1000000 && !noPan(d) && !linkNA(d)) need.push('LinkStatus');
   if (auth(d)) need.push('AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo');
+  if (d.DealKind !== 'Transfer') need.push('TL');   // Team Leader name is compulsory (19 Dec 2026); sales are counted by the SO and TL on the file
   return need;
 }
 const DELIV_ONLY = ['AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo'];   // needed when the delivery is recorded, not before
