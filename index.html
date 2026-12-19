@@ -1493,14 +1493,14 @@ function finCard(d){
   if (!fin(d) || !(num(d.NetDisbursed) > 0) || d.DealKind === 'Transfer') return '';
   const c = calc(d), ps = finPaysOf(d.DealID), tl = U.role === 'TL', can = (deskFin() || tl) && d.Status === 'Open';
   const chip = c.finDue > 0 ? `<span class="chip">Pending ${rs(c.finDue)}</span>` : `<span class="chip ok">${d.FinFinalAt && c.finShort ? 'Closed short' : 'Received in full'}</span>`;
-  const rows = ps.map(p => `<tr><td>${esc(fd(p.Date))}</td><td style="text-align:right;padding-right:14px"><b>${rs(p.Amount)}</b></td><td>${esc(p.Ref || '')}</td><td class="mut">${esc(p.By)}</td>${can ? `<td>${!tl || p.By === U.name ? `<button data-act="finDel" data-fid="${esc(p.FinPayID)}">Remove</button>` : ''}</td>` : ''}</tr>`).join('');
+  const rows = ps.map(p => `<tr><td>${esc(fd(p.Date))}</td><td style="text-align:right;padding-right:14px"><b>${rs(p.Amount)}</b></td><td>${esc(p.Mode || '')}</td><td>${esc(p.Ref || '')}</td><td class="mut">${esc(p.By)}</td>${can ? `<td>${!tl || p.By === U.name ? `<button data-act="finDel" data-fid="${esc(p.FinPayID)}">Remove</button>` : ''}</td>` : ''}</tr>`).join('');
   const when = p => d.DeliveredAt ? (p.Date <= String(d.DeliveredAt).slice(0, 10) ? 'before delivery' : 'after delivery') : 'before delivery';
   let b = `<div class="sum">Financier <b>${esc(d.Financier || '-')}</b>${d.FinBranch ? ', ' + esc(d.FinBranch) : ''}<br>Due from the financier (net disbursed amount) <b>${rs(d.NetDisbursed)}</b> · Received <b>${rs(c.finRecv)}</b> · Pending <b>${rs(c.finDue)}</b>` +
     (ps.length ? '<br><span class="mut">' + ps.map(p => rs(p.Amount) + ' on ' + fd(p.Date) + ' (' + when(p) + ')').join('; ') + '</span>' : '') +
     (d.FinFinalAt ? `<br><span class="miss">Financier's payment marked final by ${esc(d.FinFinalBy)} on ${esc(fdt(d.FinFinalAt))}. Short ${rs(c.finShort)}: due from the customer.</span>${can && !tl ? ' <button data-act="finFinalUndo">Undo</button>' : ''}` : '') + `</div>`;
-  if (ps.length) b += `<table class="kv" style="width:100%;margin-top:8px"><tr><td><b>Released on</b></td><td style="text-align:right;padding-right:14px"><b>Amount</b></td><td><b>UTR / reference</b></td><td><b>Entered by</b></td>${can ? '<td></td>' : ''}</tr>${rows}</table>`;
+  if (ps.length) b += `<table class="kv" style="width:100%;margin-top:8px"><tr><td><b>Released on</b></td><td style="text-align:right;padding-right:14px"><b>Amount</b></td><td><b>Mode</b></td><td><b>UTR / reference</b></td><td><b>Entered by</b></td>${can ? '<td></td>' : ''}</tr>${rows}</table>`;
   if (can && c.finDue > 0) b += `<div class="claim" id="finNew"><b>Money received from the financier</b><div class="grid" style="margin-top:8px">
-      <label>Date released<input id="finDate" type="date" value="${today()}"></label><label>Amount (₹)<input id="finAmt" type="number" min="1" value="${c.finDue}"></label><label>UTR / reference<input id="finRef" type="text"></label></div>
+      <label>Date released<input id="finDate" type="date" value="${today()}"></label><label>Amount (₹)<input id="finAmt" type="number" min="1" value="${c.finDue}"></label><label>Payment mode<select id="finMode">${['RTGS / NEFT','IMPS','Cheque','Demand Draft'].map(m => `<option>${m}</option>`).join('')}</select></label><label>UTR / cheque no.<input id="finRef" type="text"></label></div>
       <button class="pri" data-act="finAdd">Add financier payment</button>${!tl && !d.FinFinalAt && c.finRecv > 0 ? ' <button data-act="finFinal">Financier paid less: collect the rest from the customer</button>' : ''}</div>`;
   if (!deskFin() && !tl) b += `<p class="mut">The billing desk or the team leader enters the financier's payment when it arrives. The file can be completed only after the financier has paid in full, or any shortfall is received from the customer.</p>`;
   return card('finpay', `Payment from financier ${chip}`, b);
@@ -1710,9 +1710,12 @@ const FORM = {
         <tr>${['Sr. No.','Amount','Payment mode','Receipt No.','Receipt Date'].map(h => `<td style="text-align:center;font-weight:700">${h}</td>`).join('')}</tr>${pay}
         <tr><td style="text-align:center"><b>TOTAL</b></td><td>${esc(inr(c.cash))}</td><td></td><td></td><td></td></tr></table></td></tr>
       <tr><td><b>NET BALANCE</b></td><td colspan="3">${esc(inr(c.due) || (c.total ? '0' : ''))}</td></tr>
-      ${fp && fp.on ? `<tr><td><b>Financier Payment</b></td><td style="text-align:center">Amount</td><td><b>UTR / Ref. No.</b></td><td style="text-align:center">Date</td></tr>` +
-        (fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => `<tr><td>${p.Amount ? i + 1 : ''}</td><td>${esc(inr(p.Amount))}</td><td class="sm" style="text-align:center;font-weight:700">${esc(p.Ref)}</td><td>${esc(fd(p.Date))}</td></tr>`).join('') +
-        `<tr><td>Disbursement as per Financier</td><td>${esc(inr(fp.exp) || '0')}</td><td>Received from Financier</td><td>${esc(inr(fp.got) || '0')}</td></tr>
+      ${fp && fp.on ? `<tr><td colspan="4" style="padding:0;border:none"><table class="bo" style="margin:-1px 0;width:calc(100% + 2px);margin-left:-1px;table-layout:fixed">
+        <tr><td colspan="5" style="text-align:center;font-weight:700">Financier Payment${d.Financier ? ' (' + esc(d.Financier) + ')' : ''}</td></tr>
+        <tr>${['Sr. No.','Amount','Payment mode','UTR / Ref. No.','Date'].map(h => `<td style="text-align:center;font-weight:700">${h}</td>`).join('')}</tr>` +
+        (fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => `<tr><td style="text-align:center">${p.Amount ? i + 1 : ''}</td><td>${esc(inr(p.Amount))}</td><td style="text-align:center">${esc(p.Amount ? p.Mode || '' : '')}</td><td class="sm" style="text-align:center;font-weight:700">${esc(p.Ref)}</td><td style="text-align:center">${esc(fd(p.Date))}</td></tr>`).join('') +
+        `<tr><td style="text-align:center"><b>TOTAL</b></td><td>${esc(inr(fp.got) || '0')}</td><td></td><td></td><td></td></tr></table></td></tr>
+         <tr><td>Disbursement as per Financier</td><td>${esc(inr(fp.exp) || '0')}</td><td>Received from Financier</td><td>${esc(inr(fp.got) || '0')}</td></tr>
          <tr><td>Balance from Financier</td><td>${esc(inr(fp.bal) || '0')}</td><td>Financier Payment Status</td><td class="sm">${esc(fp.status)}</td></tr>`
         : `<tr><td><b>Financier Payment</b></td><td colspan="3">No finance</td></tr>`}
       <tr><td>Name</td><td colspan="3" ${cap(d.Customer)}</td></tr><tr><td>S/o D/o W/o</td><td colspan="3" ${cap(d.Relation)}</td></tr>
@@ -3344,7 +3347,7 @@ $('right').onclick = async e => {
     const r = await jsonp('epcPrint', {id: cur}); putDeal(r.deal); render(); await printEpc(r.deal); toast('EPC form Ref No. ' + r.deal.EpcRefNo);
   });
   else if (act === 'finAdd') {
-    const f = {Date: $('finDate').value, Amount: $('finAmt').value, Ref: $('finRef').value.trim()};
+    const f = {Date: $('finDate').value, Amount: $('finAmt').value, Mode: $('finMode').value, Ref: $('finRef').value.trim()};
     if (!(num(f.Amount) > 0) || !f.Date) return alert('Enter the date and the amount received from the financier');
     run(async () => { const r = await jsonp('finPay', {dealId: cur, fields: f}); DB.finpays.push(r.finpay); putDeal(r.deal); render(); toast('Financier payment added'); });
   }
