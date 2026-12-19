@@ -452,10 +452,15 @@ const CUST_TYPES = ['Proprietorship Firm','Partnership Firm','Private Limited Co
 const corp = v => v.CustCat === 'Corporate' || (!!v.CustType && v.CustType !== 'Individual'), indiv = v => !corp(v), linkNA = v => corp(v) && v.CustType !== 'Proprietorship Firm';
 // Proof of the firm itself (18 Dec 2026): the GST certificate when a GST number is given, otherwise the MSME (Udyam)
 // certificate; a trust / society without GST gives its registration proof. Partnership deed and certificate of incorporation are no longer asked for.
-const CORP_DOCS = ['Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','MSME certificate','Registration / affiliation proof'];
+const CORP_DOCS = ['Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','MSME certificate','Registration / affiliation proof','Partnership deed','Certificate of incorporation','LLP incorporation certificate'];
+// New rules apply only to files made on or after the day they started (19 Dec 2026, owner's decision): older files keep the old rules.
+const RULE_DAY = {firmProof: '2026-12-18', authId: '2026-12-18', tl: '2026-12-19', deskClosed: '2026-12-19'};
+const newRule = (d, k) => String(d.CreatedAt || '').slice(0, 10) >= RULE_DAY[k];
+const OLD_FIRM_PROOF = {'Partnership Firm':'Partnership deed','Private Limited Company':'Certificate of incorporation','Public Limited Company':'Certificate of incorporation','LLP':'LLP incorporation certificate','Trust / Society / Others':'Registration / affiliation proof'};
 function corpDocs(v){
   if (!corp(v)) return [];
   const r = ['Firm / company PAN','Signatory Aadhaar','Signatory PAN'];
+  if (!newRule(v, 'firmProof')) { if (gstNo(v)) r.push('GST certificate'); if (OLD_FIRM_PROOF[v.CustType]) r.push(OLD_FIRM_PROOF[v.CustType]); return r; }
   r.push(gstNo(v) ? 'GST certificate' : v.CustType === 'Trust / Society / Others' ? 'Registration / affiliation proof' : 'MSME certificate');
   return r;
 }
@@ -755,7 +760,7 @@ const otherDesk = () => U.dual ? '' : U.role === 'BACKEND' ? 'CLAIMS' : U.role =
 function pendAs(d, role){ const keep = U.role; try { U.role = role; return pendWork(d); } finally { U.role = keep; } }
 function pendWork(d){
   if (U.role === 'PSF') return [];
-  if (d.Status === 'Cancelled' || (d.Status === 'Closed' && (!isDeskRole() || myDone(d)))) return [];
+  if (d.Status === 'Cancelled' || (d.Status === 'Closed' && (!isDeskRole() || myDone(d) || String(d.ClosedAt || '').slice(0, 10) < RULE_DAY.deskClosed))) return [];   // files completed before 19 Dec 2026 ask nothing more of the desks
   const x = done(d), r = [], role = U.role, open = d.Status === 'Open';
   if (['SE','TL','SM'].includes(role) && own(d) && open) {
     if (!x.sub && d.PropStatus !== 'Requested') r.push(d.ReturnNote ? 'Sent back by the billing desk' : d.PropStatus === 'Ready' ? 'Proposal ready: submit to billing' : 'Complete and submit to billing');
@@ -1445,7 +1450,7 @@ function docsHtml(d){
     (rmOk('Aadhaar') ? `<button data-act="rmDoc" data-doc="${esc(x.DocID)}" data-type="${esc(t)}" title="Remove this copy">✕</button>` : '')).join('')).join('');
   const aRow = `<div class="doc"><span class="t">Aadhaar *${miss.includes('Aadhaar') && (have0.has('Aadhaar (front)') || have0.has('Aadhaar (back)')) ? ' <span class="miss">' + (have0.has('Aadhaar (front)') ? 'back' : 'front') + ' side missing</span>' : ''}</span>${ad || (miss.includes('Aadhaar') ? '<span class="miss">Missing</span>' : '')}` +
     (salesUp ? `<button data-act="upload" data-type="Aadhaar">Full card</button><button data-act="upload" data-type="Aadhaar (front)">Front</button><button data-act="upload" data-type="Aadhaar (back)">Back</button>` : '') + `</div>`;
-  const salesT = DOC_TYPES.filter(t => t !== 'Aadhaar' && (corp(d) || !CORP_DOCS.includes(t) || have0.has(t)) && (!corp(d) || t !== 'PAN / Form 60' || have0.has(t)) && (CORP_DOCS.includes(t) ? corpDocs(d).includes(t) || have0.has(t) : true) && (have0.has(t) && !(t === 'Insurance policy' && d.InsBy !== 'Customer self') || (t === 'Finance DO' ? fin(d) : t === 'Rent Agreement' ? rented(d) : t === 'Insurance policy' ? d.InsBy === 'Customer self' : t === 'Authorised person ID' ? auth(d) : t === 'PAN-Aadhaar link status' ? !noPan(d) : true)));
+  const salesT = DOC_TYPES.filter(t => t !== 'Aadhaar' && (corp(d) || !CORP_DOCS.includes(t) || have0.has(t)) && (!corp(d) || t !== 'PAN / Form 60' || have0.has(t)) && (CORP_DOCS.includes(t) ? corpDocs(d).includes(t) || have0.has(t) : true) && (have0.has(t) && !(t === 'Insurance policy' && d.InsBy !== 'Customer self') || (t === 'Finance DO' ? fin(d) : t === 'Rent Agreement' ? rented(d) : t === 'Insurance policy' ? d.InsBy === 'Customer self' : t === 'Authorised person ID' ? auth(d) && newRule(d, 'authId') : t === 'PAN-Aadhaar link status' ? !noPan(d) : true)));
   const known = new Set(DOC_TYPES.concat(AADHAAR_PARTS, DESK_DOCS, VAS_DOCS, ['Insurance proposal', 'Signed insurance proposal']));
   const extra = [...have0].filter(t => !known.has(t) && !ACC_DOC.test(t));
   let rows = `<p class="mut" style="margin:0 0 4px"><b>Customer documents</b> (uploaded by sales)</p>` + (corp(d) && !have0.has('Aadhaar') && !have0.has('Aadhaar (front)') ? '' : aRow) +
@@ -1835,7 +1840,7 @@ const FORM = {
       ['Insurance type and tenure selected:', all('Usage') && (!dlr(d) || all('InsTenure')), [d.Usage, d.InsTenure].filter(Boolean).join(', ')],
       ['Insurance policy:', dlr(d) ? !!d.PolicyNo : d.InsBy === 'Customer self' ? has('Insurance policy') : null, dlr(d) ? [d.Insurer, d.PolicyNo].filter(Boolean).join(', ') : d.InsBy === 'Customer self' ? 'Customer-arranged: policy copy' : ''],
       ['Order booking form, billing order form, consent and manufacturing confirmation signed by the customer', ''],
-      ['Delivery person details entered; ID uploaded and consent taken for an authorised person', d.DeliveryBy ? (auth(d) ? all('AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo') && has('Authorised person ID') : true) : '']];
+      ['Delivery person details entered; ID uploaded and consent taken for an authorised person', d.DeliveryBy ? (auth(d) ? all('AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo') && (has('Authorised person ID') || !newRule(d, 'authId')) : true) : '']];
     const back = [
       ['Uploaded documents checked and verified', d.DocsVerified === 'Yes'],
       ['PAN Card &amp; Aadhaar Card link status verified; TCS rate is correct:', '', c.tcs ? c.rate + '%' : 'TCS not applicable'],
@@ -2009,7 +2014,7 @@ function reqKeys(d){
   if (exc(d)) need.push('ExOwner','ExRelation','ExModel','ExYear','ExChassis','ExRegNo','OldCarValue');
   if (calc(d).ex >= 1000000 && !noPan(d) && !linkNA(d)) need.push('LinkStatus');
   if (auth(d)) need.push('AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo');
-  if (d.DealKind !== 'Transfer') need.push('TL');   // Team Leader name is compulsory (19 Dec 2026); sales are counted by the SO and TL on the file
+  if (d.DealKind !== 'Transfer' && newRule(d, 'tl')) need.push('TL');   // Team Leader name is compulsory (19 Dec 2026); sales are counted by the SO and TL on the file
   return need;
 }
 const DELIV_ONLY = ['AuthName','AuthMobile','AuthConsent','AuthIdType','AuthIdNo'];   // needed when the delivery is recorded, not before
