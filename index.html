@@ -1701,7 +1701,7 @@ const FORM = {
     let pay = '';
     for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay += `<tr><td style="text-align:center">${p.Amount ? i + 1 : ''}</td><td>${esc(inr(p.Amount))}</td><td style="text-align:center">${esc(p.Mode)}</td><td style="text-align:center;font-weight:700">${esc(p.ReceiptNo)}</td><td style="text-align:center">${esc(fd(p.Date))}</td></tr>`; }
     const cap = v => `class="cap">${esc(v)}`;
-    return `<div class="pg" style="padding-top:7mm"><div class="fit"><table class="bo">
+    return `<div class="pg" style="padding-top:7mm"><div class="fit" data-fill="1"><table class="bo">
       <tr><td colspan="4" style="text-align:center;font-weight:700;font-size:11pt;text-decoration:underline">PLANET TOYOTA, NARNAUL</td></tr>
       <tr><td colspan="4" style="text-align:center;font-weight:700;font-size:10pt;text-decoration:underline">BILLING ORDER FORM &nbsp;(${esc(d.DealID)})</td></tr>
       <tr><td><b>Customer GST No. if any :</b></td><td>${esc(d.GSTNo)}</td><td colspan="2" class="hd">Financier Name</td></tr>${rows}
@@ -2059,6 +2059,12 @@ function fitPages(P){
     const pg = f.parentElement, cs = getComputedStyle(pg);
     const room = pg.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), need = f.scrollHeight;
     if (need > room && need > 0) f.style.zoom = String(Math.max(0.6, Math.floor(room / need * 1000) / 1000));
+    // a form marked data-fill that is shorter than the page gets taller rows, so it fills the whole A4 sheet (19 Dec 2026)
+    else if (f.dataset.fill && need > 0 && room - need > 4) {
+      const trs = [...f.querySelectorAll('tr')].filter(t => !t.querySelector('table'));
+      let extra = room - need - 2;
+      trs.forEach((t, i) => { const add = Math.floor(extra / (trs.length - i)); t.style.height = (t.getBoundingClientRect().height + add) + 'px'; extra -= add; });
+    }
   });
   P.setAttribute('style', old);
 }
@@ -2292,22 +2298,30 @@ function boDef(d){
   const cell = (t, o) => Object.assign({text: unH(t)}, boSm(t) ? {fontSize: 6.8} : {}, o || {});
   const rows = left.map((l, i) => { const r = right[i];
     return [cell(l[0], {bold: b(l[0])}), cell(l[1])].concat(r[0] === '#' ? [cell(r[1], {colSpan: 2, bold: true, alignment: 'center', decoration: 'underline'}), {}] : [cell(r[0]), cell(r[1], {bold: true})]); });
-  const pay = []; for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay.push([cell(String(i + 1)), cell(inr(p.Amount)), cell(p.ReceiptNo, {bold: true, alignment: 'center'}), cell(fd(p.Date))]); }
+  // rows are padded so the form fills the A4 page (19 Dec 2026): about 10 pt a row before padding, 796 pt of page less the signature strip
+  const nRows = 3 + rows.length + (boPayRows(ps) + 3) + 1 + (fp.on ? Math.min(4, Math.max(1, fp.rows.length)) + 3 + 2 : 1) + 7;
+  const padV = Math.max(1.6, Math.min(5, Math.floor(((796 - 48 - nRows * 10.2) / nRows / 2) * 10) / 10));
+  const inner = {hLineWidth: (i, n) => i === 0 || i === n.table.body.length ? 0 : 0.6, vLineWidth: (i, n) => i === 0 || i === n.table.widths.length ? 0 : 0.6, paddingTop: () => padV, paddingBottom: () => padV, paddingLeft: () => 3, paddingRight: () => 3};
+  const hd = t => cell(t, {bold: true, alignment: 'center'}), ctr = (t, o) => cell(t, Object.assign({alignment: 'center'}, o || {}));
+  const sub = (title, head, body) => [{colSpan: 4, margin: [-3, -padV, -3, -padV], table: {widths: ['20%', '20%', '20%', '20%', '20%'], body: [[cell(title, {colSpan: 5, bold: true, alignment: 'center'}), {}, {}, {}, {}], head.map(hd)].concat(body)}, layout: inner}, {}, {}, {}];
+  const pay = []; for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay.push([ctr(p.Amount ? String(i + 1) : ''), cell(inr(p.Amount), {bold: true}), ctr(p.Mode), ctr(p.ReceiptNo, {bold: true}), ctr(fd(p.Date))]); }
+  pay.push([ctr('TOTAL', {bold: true}), cell(inr(c.cash), {bold: true}), cell(''), cell(''), cell('')]);
   const full = (a, v, bold) => [cell(a, {bold: !!bold}), cell(v, {colSpan: 3, bold: true}), {}, {}];
-  const finRows = fp.on ? [[cell('Financier Payment', {bold: true}), cell('Amount', {alignment: 'center'}), cell('UTR / Ref. No.', {bold: true}), cell('Date', {alignment: 'center'})]]
-      .concat((fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => [cell(p.Amount ? String(i + 1) : ''), cell(inr(p.Amount)), cell(p.Ref, {bold: true, alignment: 'center'}), cell(fd(p.Date))]),
-        [[cell('Disbursement as per Financier'), cell(inr(fp.exp) || '0', {bold: true}), cell('Received from Financier'), cell(inr(fp.got) || '0', {bold: true})],
+  const tight = {hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingTop: () => padV, paddingBottom: () => padV, paddingLeft: () => 3, paddingRight: () => 3};
+  const finRows = fp.on ? [sub('Financier Payment' + (d.Financier ? ' (' + d.Financier + ')' : ''), ['Sr. No.', 'Amount', 'Payment mode', 'UTR / Ref. No.', 'Date'],
+        (fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => [ctr(p.Amount ? String(i + 1) : ''), cell(inr(p.Amount), {bold: true}), ctr(p.Amount ? p.Mode || '' : ''), ctr(p.Ref, {bold: true, fontSize: 6.8}), ctr(fd(p.Date))])
+          .concat([[ctr('TOTAL', {bold: true}), cell(inr(fp.got) || '0', {bold: true}), cell(''), cell(''), cell('')]]))]
+      .concat([[cell('Disbursement as per Financier'), cell(inr(fp.exp) || '0', {bold: true}), cell('Received from Financier'), cell(inr(fp.got) || '0', {bold: true})],
          [cell('Balance from Financier'), cell(inr(fp.bal) || '0', {bold: true}), cell('Financier Payment Status'), cell(fp.status, {bold: true})]])
     : [[cell('Financier Payment', {bold: true}), cell('No finance', {colSpan: 3, bold: true}), {}, {}]];
-  const tight = {hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingTop: () => 1.6, paddingBottom: () => 1.6, paddingLeft: () => 3, paddingRight: () => 3};
   return {pageSize: 'A4', pageMargins: [MM(12), MM(8), MM(12), MM(8)], defaultStyle: {font: 'Roboto', fontSize: 8},
     info: {title: 'Billing Order Form ' + d.DealID, author: 'Sanghi Autoplex Pvt. Ltd.'},
     content: [{table: {widths: ['25%', '25%', '25%', '25%'], body: [
       [cell('PLANET TOYOTA, NARNAUL', {colSpan: 4, bold: true, fontSize: 11, alignment: 'center', decoration: 'underline'}), {}, {}, {}],
       [cell('BILLING ORDER FORM  (' + d.DealID + ')', {colSpan: 4, bold: true, fontSize: 10, alignment: 'center', decoration: 'underline'}), {}, {}, {}],
       [cell('Customer GST No. if any :', {bold: true}), cell(d.GSTNo || ''), cell('Financier Name', {colSpan: 2, bold: true, alignment: 'center', decoration: 'underline'}), {}]]
-      .concat(rows, [[cell('Payment Received', {bold: true}), cell('Amount', {alignment: 'center'}), cell('Receipt No.', {bold: true}), cell('Date', {alignment: 'center'})]], pay,
-        [[cell('TOTAL', {bold: true}), cell(inr(c.cash)), cell(''), cell('')], full('NET BALANCE', inr(c.due) || (c.total ? '0' : ''), 1)], finRows,
+      .concat(rows, [sub('Payment Received', ['Sr. No.', 'Amount', 'Payment mode', 'Receipt No.', 'Receipt Date'], pay)],
+        [full('NET BALANCE', inr(c.due) || (c.total ? '0' : ''), 1)], finRows,
         [full('Name', String(d.Customer || '').toUpperCase()), full('S/o D/o W/o', String(d.Relation || '').toUpperCase()), full('Billing Address', unH(addr(d)).toUpperCase()), full('Shipping Address', unH(tempAddr(d)).toUpperCase()),
          [cell('Phone No.'), cell(d.Mobile, {bold: true}), cell('Date of Birth'), cell(fd(d.DOB), {bold: true})],
          [cell('Nominee Name'), cell(dlr(d) ? String(d.NomineeName || '').toUpperCase() : '', {bold: true}), cell('Age & Relation'), cell(unH(nomAR(d)), {bold: true})], full('Email ID', d.Email || '')])}, layout: tight},
