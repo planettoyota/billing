@@ -1562,7 +1562,7 @@ function boFin(d, c){
   const status = d.FinFinalAt && exp > got ? 'Closed short: ' + inr(exp - got) + ' due from customer' : !got ? 'Pending' : got < exp ? 'Part received' : 'Received in full';
   return {on: true, rows: finPaysOf(d.DealID), exp, got, bal, status};
 }
-// payment rows: as many as needed, at least 3, at most 10, so the form stays on one A4 page
+// payment rows (Sr. No., Amount, Payment mode, Receipt No., Receipt Date: 19 Dec 2026): as many as needed, at least 3, at most 10, so the form stays on one A4 page
 const boPayRows = ps => Math.min(10, Math.max(3, ps.length));
 const boSm = v => String(v == null ? '' : v).replace(/<[^>]+>/g, '').length > 34;   // long text is printed smaller
 function boHtml(d, c, ps, left, right, fp){ return FORM._boTail(d, c, ps, left, right, fp); }
@@ -1699,14 +1699,16 @@ const FORM = {
     const rows = left.map((l, i) => { const r = right[i];
       return `<tr><td>${l[0]}</td><td${sm(l[1])}>${esc(l[1])}</td>` + (r[0] === '#' ? `<td colspan="2" class="hd">${r[1]}</td>` : `<td>${r[0]}</td><td class="${r[2] ? 'cap' : ''}${boSm(r[1]) ? ' sm' : ''}">${esc(r[1])}</td>`) + `</tr>`; }).join('');
     let pay = '';
-    for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay += `<tr><td>${i + 1}</td><td>${esc(inr(p.Amount))}</td><td style="text-align:center;font-weight:700">${esc(p.ReceiptNo)}</td><td>${esc(fd(p.Date))}</td></tr>`; }
+    for (let i = 0; i < boPayRows(ps); i++) { const p = ps[i] || {}; pay += `<tr><td style="text-align:center">${p.Amount ? i + 1 : ''}</td><td>${esc(inr(p.Amount))}</td><td style="text-align:center">${esc(p.Mode)}</td><td style="text-align:center;font-weight:700">${esc(p.ReceiptNo)}</td><td style="text-align:center">${esc(fd(p.Date))}</td></tr>`; }
     const cap = v => `class="cap">${esc(v)}`;
     return `<div class="pg" style="padding-top:7mm"><div class="fit"><table class="bo">
       <tr><td colspan="4" style="text-align:center;font-weight:700;font-size:11pt;text-decoration:underline">PLANET TOYOTA, NARNAUL</td></tr>
       <tr><td colspan="4" style="text-align:center;font-weight:700;font-size:10pt;text-decoration:underline">BILLING ORDER FORM &nbsp;(${esc(d.DealID)})</td></tr>
       <tr><td><b>Customer GST No. if any :</b></td><td>${esc(d.GSTNo)}</td><td colspan="2" class="hd">Financier Name</td></tr>${rows}
-      <tr><td><b>Payment Received</b></td><td style="text-align:center">Amount</td><td><b>Receipt No.</b></td><td style="text-align:center">Date</td></tr>${pay}
-      <tr><td><b>TOTAL</b></td><td>${esc(inr(c.cash))}</td><td></td><td></td></tr>
+      <tr><td colspan="4" style="padding:0;border:none"><table class="bo" style="margin:-1px 0;width:calc(100% + 2px);margin-left:-1px;table-layout:fixed">
+        <tr><td colspan="5" style="text-align:center;font-weight:700">Payment Received</td></tr>
+        <tr>${['Sr. No.','Amount','Payment mode','Receipt No.','Receipt Date'].map(h => `<td style="text-align:center;font-weight:700">${h}</td>`).join('')}</tr>${pay}
+        <tr><td style="text-align:center"><b>TOTAL</b></td><td>${esc(inr(c.cash))}</td><td></td><td></td><td></td></tr></table></td></tr>
       <tr><td><b>NET BALANCE</b></td><td colspan="3">${esc(inr(c.due) || (c.total ? '0' : ''))}</td></tr>
       ${fp && fp.on ? `<tr><td><b>Financier Payment</b></td><td style="text-align:center">Amount</td><td><b>UTR / Ref. No.</b></td><td style="text-align:center">Date</td></tr>` +
         (fp.rows.length ? fp.rows : [{}]).slice(0, 4).map((p, i) => `<tr><td>${p.Amount ? i + 1 : ''}</td><td>${esc(inr(p.Amount))}</td><td class="sm" style="text-align:center;font-weight:700">${esc(p.Ref)}</td><td>${esc(fd(p.Date))}</td></tr>`).join('') +
