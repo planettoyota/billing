@@ -2319,7 +2319,7 @@ function finInvoiceDef(d, x){
   if (x.seal) {   // seal and signature, sent by the server only with this invoice; stamped over the company name and "Authorised Signatory"
     C[14] = {stack: [C[14], {image: x.seal, width: MM(30), alignment: 'right', relativePosition: {x: -MM(6), y: -MM(25)}}]};
   }
-  C[10] = {text: 'This invoice is issued for the financier\'s use only, for the loan of the customer named above. It shows the ex-showroom price only; registration, insurance, accessories, extended warranty and other charges are not included. It is not the GST tax invoice for this vehicle and is not valid for input tax credit or vehicle registration.',
+  C[10] = {text: 'This invoice is issued for the financier\'s use only, for the loan of the customer named above. It shows the ex-showroom price only; registration, insurance, accessories, extended warranty and other charges are not included. It is not valid for input tax credit or vehicle registration.',
     fontSize: 7.5, bold: true, color: red, margin: [0, 4, 0, 6]};
   return def;
 }
