@@ -2197,9 +2197,9 @@ function invStep(d){
       <button class="pri" data-act="invPrev">Preview invoice</button>${made ? ' <button data-act="invCancel">Cancel</button>' : ''}`;
   if (made) return `<b>${line}</b><br>${esc(d.InvoiceOK)}. Written in the Sales Data sheet.<br>` + (invEdit && !d.DeliveredAt
     ? `<span class="mut">Correct the date, amount or state. The invoice number stays ${esc(d.InvoiceNo)}.</span>` + form(invOf(d))
-    : `<button class="pri" data-act="invPrint">Print invoice</button>${d.DeliveredAt ? '' : ' <button data-act="invEdit">Correct invoice</button>'}` +
+    : `<button class="pri" data-act="invPrint">Print invoice</button>${finInvOk(d) ? ' <button data-act="finInv">Invoice for financier</button>' : ''}${d.DeliveredAt ? '' : ' <button data-act="invEdit">Correct invoice</button>'}` +
       (MAIL_ACC ? `<br><span class="mut">${d.InvMailAt ? 'Invoice PDF emailed to accounts on ' + esc(d.InvMailAt) + '.' : 'Invoice PDF not emailed to accounts yet.'}</span> <button data-act="invMail">${d.InvMailAt ? 'Email again' : 'Email invoice to accounts'}</button>` : ''));
-  if (d.InvoiceNo) return `<b>${line}</b> (typed in the Sales Data sheet)` + (d.InvoiceOK ? '<br>Confirmed by ' + esc(d.InvoiceOK)
+  if (d.InvoiceNo) return `<b>${line}</b> (typed in the Sales Data sheet)` + (finInvOk(d) ? '<br><button data-act="finInv">Invoice for financier</button>' : '') + (d.InvoiceOK ? '<br>Confirmed by ' + esc(d.InvoiceOK)
     : (d.InvoiceWarn ? '<br><span class="miss">Check before confirming:</span> ' + esc(d.InvoiceWarn) : '') + `<br><button class="pri" data-act="invOk" data-no="${esc(d.InvoiceNo)}">Confirm this invoice is for this vehicle and customer</button>`);
   const cb = checkBlocks(d);
   if (!made && !d.InvoiceNo && cb.length) return '<b>not generated yet</b><br><span class="miss">Complete the checks in step 2 first: ' + esc(cb.join('; ')) + '.</span>';
