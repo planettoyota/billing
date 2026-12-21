@@ -2305,12 +2305,10 @@ const FININV_FROM = '2026-12-15';
 const finInvOk = d => d.DealKind !== 'Transfer' && d.Status !== 'Cancelled' && !!d.InvoiceNo && String(d.InvoiceDate || '') >= FININV_FROM && num(d.ExShowroom) > 0 &&
   ['BACKEND', 'SM', 'OWNER'].includes(U.role);   // billing desk (incl. Billing + EDP login), Sales Manager, Owner; not the EDP / claims desk
 function finInvoiceDef(d, x){
-  const def = invoiceDef(d, x), c = invCalc(d, x), C = def.content, red = '#C8102E';
+  const def = invoiceDef(d, x), c = invCalc(d, x), C = def.content, red = '#000000';   // all black (21 Dec 2026)
   def.info.title = 'Invoice for financier ' + x.no;
-  def.watermark = {text: 'FOR FINANCIER USE ONLY', color: red, opacity: 0.1, bold: true, fontSize: 54, angle: -40};
-  C[3] = {columns: [{width: '*', text: ''}, {width: 'auto', stack: [{text: 'INVOICE', bold: true, fontSize: 13, alignment: 'center'}, {text: 'Ex-showroom price', alignment: 'center', fontSize: 8}]},
-    {width: '*', alignment: 'right', table: {body: [[{text: 'FOR FINANCIER USE ONLY', bold: true, color: red, fontSize: 9.5, margin: [4, 2, 4, 2]}]]},
-      layout: {hLineWidth: () => 1.2, vLineWidth: () => 1.2, hLineColor: () => red, vLineColor: () => red}}], margin: [0, 0, 0, 8]};
+  def.watermark = {text: 'FOR FINANCIER USE ONLY', color: red, opacity: 0.07, bold: true, fontSize: 54, angle: -40};
+  C[3] = {text: 'INVOICE', bold: true, fontSize: 13, alignment: 'center', margin: [0, 0, 0, 8]};
   C[4].columns[0].table.body = C[4].columns[0].table.body.filter(r => !/GSTIN/.test(r[0].text));   // no customer GSTIN on this copy
   C[6].table.body = C[6].table.body.slice(0, -2);   // no TCS / grand total: ex-showroom only
   C[6].table.body[C[6].table.body.length - 1][0].text = 'EX-SHOWROOM PRICE (including GST):';
