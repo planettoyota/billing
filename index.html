@@ -2302,7 +2302,8 @@ function invoiceDef(d, x){
 // Invoice for the financier (21 Dec 2026): ex-showroom price only, own number series (PTF/…) given by the server, never the
 // Tally / GST invoice number, stamped and watermarked "FOR FINANCIER USE ONLY". For files invoiced on 15 Dec 2026 or later.
 const FININV_FROM = '2026-12-15';
-const finInvOk = d => d.DealKind !== 'Transfer' && d.Status !== 'Cancelled' && !!d.InvoiceNo && String(d.InvoiceDate || '') >= FININV_FROM && num(d.ExShowroom) > 0 &&
+// Before the tax invoice too (22 Dec 2026): financiers often need it to disburse before delivery. Needs the allotted vehicle.
+const finInvOk = d => d.DealKind !== 'Transfer' && d.Status !== 'Cancelled' && !!d.Chassis && (d.InvoiceNo ? String(d.InvoiceDate || '') >= FININV_FROM : true) && num(d.ExShowroom) > 0 &&
   ['BACKEND', 'SM', 'OWNER'].includes(U.role);   // billing desk (incl. Billing + EDP login), Sales Manager, Owner; not the EDP / claims desk
 function finInvoiceDef(d, x){
   const def = invoiceDef(d, x), c = invCalc(d, x), C = def.content, red = '#000000';   // all black (21 Dec 2026)
