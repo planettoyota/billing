@@ -411,7 +411,7 @@ const INSURERS = ['Bajaj General Insurance','Cholamandalam MS General Insurance'
   'Royal Sundaram General Insurance','SBI General Insurance','Shriram General Insurance','Tata AIG General Insurance','United India Insurance','Universal Sompo General Insurance','Zurich Kotak General Insurance','Other'];
 // "S/o Sh." etc. Older files saved "S/O"; they show as the new wording.
 const relT = t => { const m = /^\s*([SDW])\s*\/\s*O\b/i.exec(t || ''); return m ? m[1].toUpperCase() + '/o Sh.' : (t || ''); };
-const relSplit = r => { const m = /^\s*([SDWC])\s*\/\s*O\.?\s*(?:(?:SH|SHRI)\.?\s+)?(.*)$/i.exec(r || ''); return m ? {RelType: relT(m[1] + '/O'), RelName: m[2].trim()} : {RelType: '', RelName: (r || '').trim()}; };
+const relSplit = r => { const m = /^\s*([SDWC])\s*\/\s*O\.?\s*(?:SH\.?\s+)?(.*)$/i.exec(r || ''); return m ? {RelType: relT(m[1] + '/O'), RelName: m[2].trim()} : {RelType: '', RelName: (r || '').trim()}; };
 // Fields each desk must fill before it completes its part (marked * on its screen); the server checks the same list.
 function deskReq(d, part){
   const n = [];
