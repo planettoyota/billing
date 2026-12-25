@@ -183,6 +183,7 @@ details[open]>summary::after{content:"–"}
 .bo td.cap,.cap{text-transform:uppercase;font-size:9.3pt}
 .ck2 td{font-size:8.4pt;height:4.7mm;padding:.3mm 1.5mm}
 .idx tr.gh td{background:#eee}.idx td{height:4.3mm}
+.cl2{display:grid;grid-template-columns:1fr 1fr;gap:3mm}.cl td{font-size:7.8pt;height:4.4mm}
 .pg h4{margin:2.2mm 0 1.2mm}
 .inv{font:8.4pt/1.28 'Times New Roman',Times,serif;padding:8mm 12mm}
 .inv .lhs{position:absolute;left:0;right:0;border:1px dashed #999;color:#999;display:flex;align-items:center;justify-content:center;font-size:11pt;box-sizing:border-box}
@@ -581,7 +582,9 @@ function boardHtml(se){
     return `<button class="tile ${k === tab ? 'on' : ''} ${!L.length ? 'zero' : old > 3 ? 'hot' : ''}" data-tab="${k}"><b>${L.length}</b><span>${t}</span>${L.length ? `<small>oldest ${old ? old + (old > 1 ? ' days' : ' day') : 'today'}</small>` : '<small>nothing pending</small>'}</button>`; }).join('');
 }
 const CHIPS = [['prop','Proposal'],['sub','Submitted'],['docs','Docs'],['bill','Bill'],['ew','EW'],['acc','Acc'],['tg','TG'],['ts','TSm'],['dn','DN'],['pol','Policy'],['rto','Regn'],['del','Del'],['file','File']];
-const FORMS = [['obf','Order Booking Form'],['bo','Billing Order Form'],['consent','Insurance & RTO consent'],['mfg','Manufacturing month & year confirmation (Hindi)'],['chk','File index & checklist'],['decl','Declaration (Hindi)'],['rcpt','Vehicle receipt by authorised person (Hindi)'],['war','Warranty acknowledgement'],['noew','Extended warranty not opted - declaration (Hindi)'],['sat','Customer Satisfaction Note'],['dc','Delivery Challan'],['gp','Gate pass (also prints with the Delivery Challan)']];
+// 24 Dec 2026: listed and printed in the order the papers are kept in the file (File index), so a printed set goes into the file as it comes out
+const FORMS = [['chk','File index & checklist'],['bo','Billing Order Form'],['consent','Insurance & RTO consent'],['obf','Order Booking Form'],['mfg','Manufacturing month & year confirmation (Hindi)'],['dc','Delivery Challan'],['decl','Declaration (Hindi)'],['war','Warranty acknowledgement'],['noew','Extended warranty not opted - declaration (Hindi)'],['rcpt','Vehicle receipt by authorised person (Hindi)'],['sat','Customer Satisfaction Note'],['gp','Gate pass (also prints with the Delivery Challan)']];
+const FORM_SEQ = FORMS.map(f => f[0]);
 const IMG = {};
 
 // A random id kept on this device, so that wrong PINs lock only the device they were typed on.
@@ -1789,11 +1792,13 @@ const FORM = {
     if (rented(d)) kyc.push(['Rent agreement (shipping address different)', '']);
     const rtoName = {'Form 20': 'Form 20', 'Form 21': 'Form 21', 'Form 22': 'Form 22', TRC: 'TRC certificate', 'E-Receipt': 'Tax receipt (E-Receipt)'};
     const G = [
-      ['File index and checklist', [['File index (this page)', ''], ['File checklist', '']]],
-      ['Vehicle invoice', [['Tax invoice (Tally)', [d.InvoiceNo, d.InvoiceDate ? fd(d.InvoiceDate) : ''].filter(Boolean).join(', ')]]],
+      ['File index and checklist', [['File index & checklist (this page)', '']]],
+      ['Vehicle invoice', [['Tax invoice (Tally)', [d.InvoiceNo, d.InvoiceDate ? fd(d.InvoiceDate) : ''].filter(Boolean).join(', ')],
+        // 25 Dec 2026: an address changed after submission adds its papers (credit note and new invoice once invoiced, new address proof)
+        ...(/: address \(/.test(d.DeskChanges || '') ? [...(d.InvoiceNo ? [['Credit note and revised tax invoice (address change)', '']] : []), ['New address proof (address change)', '']] : [])]],
       ['Billing Order Form', [['Billing Order Form, signed by the customer', '']]],
       ['Cost sheet amendments', amd.map(a => ['Cost sheet amendment no. ' + (a.No || ''), a.At ? fd(String(a.At).slice(0, 10)) : ''])],
-      ['Finance DO', fin(d) ? [['Finance DO', [d.Financier, num(d.NetDisbursed) ? '₹' + inr(d.NetDisbursed) : ''].filter(Boolean).join(', ')]] : []],
+      ['Finance DO', fin(d) ? [['Finance DO', [d.Financier, num(d.NetDisbursed) ? '₹' + inr(d.NetDisbursed) : ''].filter(Boolean).join(', ')], ...(d.FinInvNo ? [['Invoice for financier (ex-showroom), office copy', d.FinInvNo]] : [])] : []],
       ['Insurance, RTO and delivery papers', [
         ['Insurance & RTO consent', ''],
         ...(d.InsBy ? [['Insurance policy', dlr(d) ? [d.Insurer, d.PolicyNo].filter(Boolean).join(', ') : 'Customer-arranged']] : []),
@@ -1802,9 +1807,10 @@ const FORM = {
         ...(needsDisc(d) ? [['RTO Disclaimer', '']] : []),
         ['Order Booking Form', ''], ['Manufacturing month & year confirmation', ''], ['Delivery Challan', ''], ['Declaration (Hindi)', ''],
         ewTaken(d) ? ['Warranty acknowledgement', ''] : ['Extended warranty not opted - declaration', ''],
-        ...(auth(d) ? [['Vehicle receipt by authorised person', d.AuthName || ''], ["Authorised person's ID copy", [d.AuthIdType, d.AuthIdNo].filter(Boolean).join(' ')]] : []),
+        ...(auth(d) ? [['Vehicle receipt by authorised person', d.AuthName || ''], [d.AuthConsent === 'Email' ? "Customer's consent email (print)" : 'Authority letter signed by the customer', ''], ["Authorised person's ID copy", [d.AuthIdType, d.AuthIdNo].filter(Boolean).join(' ')]] : []),
         ['Customer Satisfaction Note', '']]],
       ['Customer KYC', kyc],
+      ['Exchange vehicle', exc(d) ? [['Old vehicle RC copy', [d.ExModel, d.ExYear, d.ExRegNo].filter(Boolean).join(', ')], ['Form 29 / 30 and NOC, signed by the owner', d.ExOwner || ''], ["Owner's ID copy" + (d.ExRelation ? ' and relation proof' : ''), d.ExRelation || ''], ['Old vehicle purchase / valuation note', num(d.OldCarValue) ? '₹' + inr(d.OldCarValue) : '']] : []],
       ['Accessories, warranty and VAS', [
         ...acc.map((l, i) => ['Accessories invoice' + (acc.length > 1 ? ' ' + (i + 1) : ''), [l.No, num(l.Amount) ? '₹' + inr(l.Amount) : ''].filter(Boolean).join(', ')]),
         ...(!acc.length && num(d.AccAmt) > 0 ? [['Accessories invoice', '']] : []),
@@ -1820,17 +1826,13 @@ const FORM = {
       if (!items.length) return `<tr class="na">${lead}<td colspan="2" style="color:#777">Not applicable</td><td></td></tr>`;
       return items.map((it, i) => `<tr>${i ? '' : lead}<td>${esc(it[0])}</td><td>${esc(it[1] || '')}</td><td style="text-align:center;font-size:11pt">☐</td></tr>`).join('');
     }).join('');
-    return `<div class="pg" style="font-size:8.5pt;padding-top:6mm"><h1 style="margin:0 0 2.5mm">FILE INDEX</h1>
-      <table class="kv"><tr><td>File No.</td><td>${esc(d.DealID)}</td><td>Date</td><td>${esc(fd(today()))}</td></tr><tr><td>Customer</td><td>${esc(d.Customer)}</td><td>Mobile</td><td>${esc(d.Mobile)}</td></tr>
-        <tr><td>Vehicle</td><td>${esc(veh(d))}</td><td>Chassis No.</td><td>${esc(chs(d))}</td></tr></table>
-      <p style="margin:2mm 0 1.5mm">Keep the papers in the file in this order, this page on top. Tick each paper as it is filed.</p>
-      <table class="ck2 idx"><tr class="gh"><td style="width:5%;text-align:center"><b>No.</b></td><td style="width:21%"><b>Group</b></td><td style="width:36%"><b>Paper</b></td><td><b>Details</b></td><td style="width:7%;text-align:center"><b>Filed</b></td></tr>${rows}</table>
-      <div class="sig flow" style="margin-top:9mm"><div>Filed by (Sales Executive)</div><div>Team Leader</div><div>Received by (Billing desk)</div></div></div>`;
+    // 24 Dec 2026: the index and the checklist share one page (FORM.chk)
+    return `<table class="ck2 idx"><tr class="gh"><td style="width:5%;text-align:center"><b>No.</b></td><td style="width:21%"><b>Group</b></td><td style="width:36%"><b>Paper</b></td><td><b>Details</b></td><td style="width:7%;text-align:center"><b>Filed</b></td></tr>${rows}</table>`;
   },
   // Checklist: what sales and the billing desk must check. Items the system knows are ticked automatically.
   chk(d){   // fits one page with the RTO documents
     const c = calc(d), has = t => docsOf(d.DealID).some(x => x.Type === t), all = (...k) => k.every(x => String(d[x] || '').trim());
-    const row = (n, text, st, note) => `<tr><td style="width:6%;text-align:center">${n}</td><td>${text}${note ? ` <b>${esc(note)}</b>` : ''}</td><td style="width:17%;text-align:center">${st === null ? 'Not applicable' : st ? 'Done' : st === false ? 'Pending' : ''}</td><td style="width:8%;text-align:center;font-size:12pt">${st ? '☑' : '☐'}</td></tr>`;
+    const row = (n, text, st, note) => `<tr><td style="width:7%;text-align:center">${n}</td><td>${text}${note ? ` <b>${esc(note)}</b>` : ''}</td><td style="width:13%;text-align:center;${st === null ? 'font-size:7pt;color:#666' : 'font-size:12pt'}">${st === null ? 'N/A' : st ? '☑' : '☐'}</td></tr>`;
     const sales = [
       corp(d) ? ['Firm / company name, type and authorised signatory entered:', all('Customer','Mobile','SigName','SigDesig'), d.CustType] : ['Customer name, S/o D/o W/o, mobile and date of birth entered', all('Customer','Relation','Mobile','DOB')],
       ['Billing and shipping address entered', all('Address','TempAddress')],
@@ -1852,12 +1854,19 @@ const FORM = {
     // RTO documents for the registration type (TRC and E-Receipt are ticked when the billing desk has uploaded them)
     const rk = rtoKind(d), rdoc = {TRC: has('TRC certificate') || '', 'E-Receipt': has('Tax receipt') || ''};
     const rto = rtoDocs(d).map(t => [t, t in rdoc ? rdoc[t] : '']);
-    const tbl = (title, list) => `<h4>${title}</h4><table class="ck2">${list.map((r, i) => row(i + 1, r[0], r[1], r[2])).join('')}</table>`;
-    return FORM.idx(d) + `<div class="pg" style="font-size:8.5pt;padding-top:6mm"><h1 style="margin:0 0 2.5mm">FILE CHECKLIST</h1>
+    const tbl = (title, list) => `<div><h4 style="margin:1.5mm 0 1mm">${title}</h4><table class="ck2 cl">${list.map((r, i) => row(i + 1, r[0], r[1], r[2])).join('')}</table></div>`;
+    const ix = FORM.idx(d), long = (ix.match(/<tr/g) || []).length > 34;   // a long file (many papers) prints the checklist on a second page
+    const brk = long ? `<div class="sig flow" style="margin-top:8mm"><div>Filed by (Sales Executive)</div><div>Team Leader</div><div>Received by (Billing desk)</div></div></div></div><div class="pg" style="font-size:8.5pt;padding-top:6mm"><div class="fit"><h1 style="margin:0 0 2mm">FILE CHECKLIST</h1><p style="margin:0 0 1mm">File ${esc(d.DealID)} · ${esc(d.Customer)} · ${esc(veh(d))}</p>` : '';
+    return `<div class="pg" style="font-size:8.5pt;padding-top:6mm"><div class="fit">
+      <h1 style="margin:0 0 2mm">FILE INDEX${long ? '' : ' &amp; CHECKLIST'}</h1>
       <table class="kv"><tr><td>File No.</td><td>${esc(d.DealID)}</td><td>Date</td><td>${esc(fd(today()))}</td></tr><tr><td>Customer</td><td>${esc(d.Customer)}</td><td>Mobile</td><td>${esc(d.Mobile)}</td></tr>
         <tr><td>Vehicle</td><td>${esc(veh(d))}</td><td>Chassis No.</td><td>${esc(chs(d))}</td></tr></table>
-      ${tbl('A. Sales Executive / Team Leader', sales)}${tbl('B. Billing desk', back)}${rto.length ? `<h4>C. RTO documents (${esc(rk)})</h4><table class="ck2"><tr>${rto.map(r => `<td style="text-align:center">${esc(r[0])} <span style="font-size:12pt">${r[1] ? '☑' : '☐'}</span></td>`).join('')}</tr></table>` : ''}
-      <div class="sig flow" style="margin-top:9mm"><div>Sales Executive</div><div>Team Leader</div><div>Billing desk</div></div></div>`;
+      <h4 style="margin:2mm 0 1mm">Part 1. File index: keep the papers in this order, this page on top. Tick each paper as it is filed.</h4>
+      ${ix}${brk}
+      <h4 style="margin:2.5mm 0 0">Part 2. Checklist</h4>
+      <div class="cl2">${tbl('A. Sales Executive / Team Leader', sales)}${tbl('B. Billing desk', back)}</div>
+      ${rto.length ? `<h4 style="margin:1.5mm 0 1mm">C. RTO documents (${esc(rk)})</h4><table class="ck2"><tr>${rto.map(r => `<td style="text-align:center">${esc(r[0])} <span style="font-size:12pt">${r[1] ? '☑' : '☐'}</span></td>`).join('')}</tr></table>` : ''}
+      <div class="sig flow" style="margin-top:8mm"><div>Sales Executive</div><div>Team Leader</div><div>Billing desk</div></div></div></div>`;
   },
   // Gate pass: prints only after the delivery is recorded in the system (invoice confirmed, customer's payment full).
   gp(d){
@@ -2082,6 +2091,7 @@ async function printForms(d, keys){
   const P = $('print');
   const pd = forPrint(d);
   if (keys.includes('dc') && !keys.includes('gp')) keys = keys.flatMap(k => k === 'dc' ? ['dc', 'gp'] : [k]);   // the gate pass always prints with the Delivery Challan
+  keys = [...new Set(keys)].sort((a, b) => FORM_SEQ.indexOf(a) - FORM_SEQ.indexOf(b));   // file order, whatever order they were ticked
   P.innerHTML = keys.filter(k => (k !== 'rcpt' || auth(d)) && (k !== 'war' || ewTaken(d)) && (k !== 'noew' || !ewTaken(d))).map(k => FORM[k](pd)).join('');
   await Promise.all([...P.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : 0));
   fitPages(P);
@@ -2850,24 +2860,41 @@ async function viewDoc(docId){
   });
 }
 // The QMS suffix code begins with the stock vehicle's suffix.
+let STOCK_ALL = false;
 const sufFits = (d, s) => !!d && !!s.Suffix && String(d.Suffix || '').toUpperCase().indexOf(String(s.Suffix).toUpperCase()) === 0;
-function openStock(){ run(async () => { const st = await jsonp('stock'); STOCK = st.stock; SRS = st.ctdmsStock || []; FINANCIERS = st.financiers ? finSort(st.financiers) : FINANCIERS; $('stockQ').value = ''; renderStock(); $('stockBox').classList.remove('hide'); }); }
+function openStock(){ run(async () => { const st = await jsonp('stock'); STOCK = st.stock; SRS = st.ctdmsStock || []; FINANCIERS = st.financiers ? finSort(st.financiers) : FINANCIERS; $('stockQ').value = ''; STOCK_ALL = false; renderStock(); $('stockBox').classList.remove('hide'); }); }
 function renderStock(){
   const q = $('stockQ').value.trim().toLowerCase(), d = curDeal();
   const pick = d && d.Status === 'Open' && canEdit('Chassis', d);
   const srSee = srView(), nSr = STOCK.filter(s => s.CtdmsInStock).length;
   $('srBar').classList.toggle('hide', !srSee);
   if (srSee) $('srBar').innerHTML = `<label><input type="checkbox" id="srOnly" ${SR_ONLY ? 'checked' : ''}> Only cars CTDMS-invoiced but in stock (${nSr})</label>`;
-  const rows = STOCK.map((s, i) => [s, i]).filter(([s]) => (!q || [s.Model,s.Variant,s.Colour,s.Chassis,s.Suffix].join(' ').toLowerCase().includes(q)) && (!SR_ONLY || !srSee || s.CtdmsInStock));
+  let rows = STOCK.map((s, i) => [s, i]).filter(([s]) => (!q || [s.Model,s.Variant,s.Colour,s.Chassis,s.Suffix].join(' ').toLowerCase().includes(q)) && (!SR_ONLY || !srSee || s.CtdmsInStock));
+  // 24 Dec 2026: picking for a file shows only the cars of the file's suffix, free ones first (oldest stock first), then the held ones with who holds them
+  const bySuf = !!(pick && d.Suffix && !d.Chassis && !q && !STOCK_ALL), age = s => String(s.InvDate || '') || '9999';
+  let head = '';
+  if (bySuf) {
+    const m = rows.filter(([s]) => sufFits(d, s)), nf = m.filter(([s]) => !s.AllottedTo).length;
+    head = `<div class="sum" style="margin:6px 0">Showing the cars of suffix <b>${esc(d.Suffix)}</b> (${esc([d.Variant || d.Model, d.Colour].filter(Boolean).join(', '))}): <b>${nf} free</b>, ${m.length - nf} held by other files. <button data-sall="1">Show all stock</button></div>`;
+    if (!m.length) {   // nothing of this suffix: the same variant in other colours / suffixes, marked
+      const near = rows.filter(([s]) => sVar(s) === d.Variant);
+      head = `<div class="sum" style="margin:6px 0"><span class="miss">No car of suffix ${esc(d.Suffix)} is in stock.</span> ${near.length ? 'The same variant in other colours is shown below.' : ''} <button data-sall="1">Show all stock</button></div>`;
+      rows = near;
+    } else rows = m;
+    rows.sort((a, b) => (!!a[0].AllottedTo - !!b[0].AllottedTo) || age(a[0]).localeCompare(age(b[0])));
+  } else if (pick && d.Suffix && !d.Chassis && STOCK_ALL) head = `<div class="sum" style="margin:6px 0">Showing all stock. <button data-sall="0">Show only suffix ${esc(d.Suffix)}</button></div>`;
   const fit = s => (sufFits(d, s) ? 2 : 0) + (sVar(s) === d.Variant) + (s.Colour === d.Colour);
-  if (d && !q) rows.sort((a, b) => fit(b[0]) - fit(a[0]));
-  $('stockT').textContent = 'Uninvoiced stock: ' + rows.length + (pick ? ' · pick for ' + d.Customer : '');
-  $('stockL').innerHTML = rows.map(([s, i]) => {
+  if (d && !q && !bySuf) rows.sort((a, b) => fit(b[0]) - fit(a[0]));
+  $('stockT').textContent = (bySuf ? 'Stock for this file: ' : 'Uninvoiced stock: ') + rows.length + (pick ? ' · pick for ' + d.Customer : '');
+  const held = s => { const by = s.AllottedTo.split(' · '), rel = s.HeldSince && !s.HeldSub ? new Date(new Date(s.HeldSince + 'T00:00:00Z').getTime() + (s.HoldDays || 3) * 864e5).toISOString().slice(0, 10) : '';
+    return `<div class="sub" style="color:#9a3412">Held by <b>${esc(by[0])}</b>${by[1] ? ' · file ' + esc(by[1]) : ''}${s.HeldCust ? ' · ' + esc(s.HeldCust) : ''}${s.HeldSince ? ' · since ' + esc(fd(s.HeldSince)) : ''}${s.HeldSince ? (s.HeldSub ? ' · submitted to billing' : ' · not submitted yet, goes back to stock on ' + esc(fd(rel))) : ''}</div>`; };
+  $('stockL').innerHTML = head + (rows.map(([s, i]) => {
     const mine = d && s.Chassis === (d.Chassis || '').toUpperCase();
-    const right = s.AllottedTo && !mine ? `<span class="chip">${esc(s.AllottedTo)}</span>` : mine ? '<span class="chip ok">This file</span>' : pick ? `<button class="pri" data-pick="${i}">Pick</button>` : '<span class="chip ok">Free</span>';
+    const right = s.AllottedTo && !mine ? '<span class="chip">Held</span>' : mine ? '<span class="chip ok">This file</span>' : pick ? `<button class="pri" data-pick="${i}">Pick</button>` : '<span class="chip ok">Free</span>';
     const sr = srSee ? (s.CtdmsInStock ? `<button class="chip srt" data-sr="${i}" title="CTDMS invoice / delivery note details">CTDMS invoiced</button>` : srEdit() ? `<button class="srb" data-sr="${i}" title="Record CTDMS invoice / delivery note made while the car stays in stock">+ CTDMS</button>` : '') : '';
-    return `<div class="st"><div><b>${esc(sVar(s))}</b> · ${esc(s.Colour)}<div class="sub">Chassis ${esc(chs(s))} · Engine ${esc(s.EngineNo)} · Mfg. year ${esc(mfgPick(s).MfgYear)}</div></div>${sr}${right}</div>`;
-  }).join('') || '<div class="empty">No stock found</div>';
+    const mfg = mfgPick(s), sfx = s.Suffix ? ' · Suffix ' + esc(s.Suffix) : '';
+    return `<div class="st"${s.AllottedTo && !mine ? ' style="opacity:.85;background:#fff7ed"' : ''}><div><b>${esc(sVar(s))}</b> · ${esc(s.Colour)}<div class="sub">Chassis ${esc(chs(s))} · Engine ${esc(s.EngineNo)}${sfx} · Mfg. ${esc([mfg.MfgMonth, mfg.MfgYear].filter(Boolean).join(' '))}</div>${s.AllottedTo && !mine ? held(s) : ''}</div>${sr}${right}</div>`;
+  }).join('') || '<div class="empty">No stock found</div>');
 }
 
 /* ---------- vehicle CTDMS-invoiced but still in stock (1 Dec 2026) ----------
@@ -3197,6 +3224,7 @@ $('trBtn').onclick = async () => { if (!(await flushSave())) return; run(async (
 $('stockX').onclick = () => $('stockBox').classList.add('hide');
 $('stockQ').oninput = renderStock;
 $('stockL').onclick = async e => {
+  const sa = e.target.closest('[data-sall]'); if (sa) { STOCK_ALL = sa.dataset.sall === '1'; renderStock(); return; }
   const sb = e.target.closest('[data-sr]'); if (sb) { srOpen(STOCK[+sb.dataset.sr]); return; }
   const b = e.target.closest('[data-pick]'); if (!b) return;
   await flushSave();
