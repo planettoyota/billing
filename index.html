@@ -642,8 +642,10 @@ function jsonp1(action, data){
   });
 }
 // The page and the Apps Script are updated separately: say so when only one of them was updated.
+const LIVE = {v: '', seq: 0, busy: false, redraw: false, msg: ''};
 let verWarned = false;
 function verCheck(r){
+  if (r && r.lv) { LIVE.seq++; if (LIVE.v === r.lvp) LIVE.v = r.lv; }   // my own change: already on this screen
   if (verWarned || !r || r.v === BACKEND_VER) return;
   verWarned = true;
   const b = document.createElement('div'); b.id = 'verbar';
@@ -989,7 +991,8 @@ function visible(){
     (!q || [d.Customer,d.Mobile,d.Chassis,d.DealID,d.Model,d.Variant].join(' ').toLowerCase().includes(q)))
     .sort((a,b) => age(b) - age(a));
 }
-function render(){
+function render(){ renderList(); renderDetail(); }
+function renderList(){
   const se = $('seF').value;
   $('trBtn').classList.toggle('hide', !isDeskRole());
   $('ctBtn').classList.toggle('hide', !(isDeskRole() || isOwner()));
@@ -1008,7 +1011,6 @@ function render(){
   if (tab === 'closed' && ['SE','TL'].includes(U.role)) $('list').innerHTML += `<div class="oldbox"><p>A completed file stays here for 30 days after completion, so you can open it and download its documents for the customer. After that, ask the billing desk.</p></div>`;
   if (tab === 'closed' && !['SE','TL'].includes(U.role)) $('list').innerHTML += `<div class="oldbox"><p>Completed files move to the archive after 30 days. To find an older one, type at least 3 letters of the name, mobile, chassis or file no. in the search box.</p><button data-act="findOld">Search older completed files</button></div>`;
   $('verFoot').textContent = 'Version ' + APP_VERSION;
-  renderDetail();
 }
 /* ---------- file card in the list ---------- */
 const ROLE_LABEL = {OWNER:'Owner', BACKEND:'Billing desk', CLAIMS:'EDP desk', SM:'Sales Manager', TL:'Team Leader', SE:'Sales', PSF:'PSF desk'};
@@ -2412,14 +2414,19 @@ function findOldFiles(){
   }
 // 9 Dec 2026: several triggers at once (Refresh, coming back to the app, the desk alert, the 4-minute refresh) share one load
 function load(){ return load.p || (load.p = load0().finally(() => { load.p = null; })); }
-async function load0(){
+async function load0(live){
+  const seq = LIVE.seq, snap = live && cur ? fileSnap(cur) : '';
   const [r, st, mo] = await Promise.all([jsonp('list'), U.role === 'PSF' ? {} : jsonp('stock').catch(e => ({err: e.message})), MODELS.length ? null : jsonp('models').catch(() => null)]);
+  if (live && (LIVE.seq !== seq || !liveFree())) return;   // something was saved or opened meanwhile: the next check brings it
+  if (r.live) LIVE.v = r.live;
+  const olds = live ? DB.deals.filter(d => d._arch && !r.deals.some(x => x.DealID === d.DealID)) : [], was = DB;   // older files found by search stay
   MAIL_ACC = !!r.mailAccounts;
   IC_RULES = r.icRules || [];
   SALES_STAFF = r.salesStaff || [];
   ENQ_LINKS = r.enqLinks || {};
   DB = {deals: r.deals, docs: r.docs, payments: r.payments || [], claims: r.claims || [], users: r.users || [], lines: r.lines || [], amendments: r.amendments || [], finpays: r.finpays || [],
     calls: r.calls || [], leads: r.leads || [], complaints: r.complaints || [], staff: r.staff || []};
+  if (olds.length) { const ids = new Set(olds.map(d => d.DealID)); DB.deals = DB.deals.concat(olds); ['docs','payments','lines','amendments','finpays'].forEach(k => { DB[k] = DB[k].concat((was[k] || []).filter(x => ids.has(x.DealID))); }); }
   if (r.psf) PSF = r.psf;
   if (mo && mo.models) MODELS = mo.models;
   if (!PING && !window.__TEST) pingDesk();
@@ -2429,10 +2436,10 @@ async function load0(){
   const ses = [...new Set(DB.deals.map(d => d.SE))].sort(), keep = $('seF').value;
   $('seF').innerHTML = '<option value="">All SEs</option>' + ses.map(s => `<option ${s===keep?'selected':''}>${esc(s)}</option>`).join('');
   $('seF').classList.toggle('hide', U.role === 'SE');   // a Team Leader can filter by his team's people
-  render();
+  if (live) liveRender(snap); else render();
   $('dashBtn').classList.toggle('hide', !canDash());
   mobDeco();
-  if ($('dash') && !$('dash').classList.contains('hide')) $('dash').innerHTML = dashHtml();
+  if ($('dash') && !$('dash').classList.contains('hide') && !(live && $('dash').contains(document.activeElement))) $('dash').innerHTML = dashHtml();
   // opened from the Staff Portal's "pending financier payment" card: …/billing/#file=PT-2611-0001 opens that file
   // opened from Enquiries: …/billing/#newEnq=EQ-2612-0012 opens a new file with the enquiry's details (10 Dec 2026)
   const he = /[#&]newEnq=([\w-]+)/.exec(location.hash || '');
@@ -2448,6 +2455,34 @@ async function load0(){
     else toast('File ' + hf[1] + ' is not in your list.'); }
   if (!load.done) { load.done = 1; const n = DB.deals.filter(d => pendFor(d).length).length; if (n) toast(n + ' file' + (n > 1 ? 's need' : ' needs') + ' your action. See "Pending for me".'); }
 }
+/* ---------- live updates (25 Dec 2026): what others do shows here by itself, within about 15 seconds ---------- */
+// A tiny "has anything changed?" check runs while the app is on screen; the lists are fetched again only when something has.
+// Nothing being typed is touched: the open file is redrawn only when its details changed and the person is not in the middle of an entry.
+const liveFree = () => $('busy').classList.contains('hide') && !AS.busy && $('stockBox').classList.contains('hide');
+const fileSnap = id => JSON.stringify([DB.deals.find(d => d.DealID === id) || null].concat(['docs','payments','lines','claims','finpays','amendments','calls','leads','complaints'].map(k => (DB[k] || []).filter(x => x.DealID === id))));
+$('right').addEventListener('input', e => { if (!e.target.closest('[data-grid],[data-line]')) e.target._typed = 1; }, true);   // payment, note and other entry boxes
+const midEntry = () => { const d = curDeal(); return editingNow() || AS.busy || amendOn || addrOn || (d && Object.keys(allChanged(d)).length > 0) || (d && lineChanges().length > 0) ||
+  [...$('right').querySelectorAll('input,select,textarea')].some(el => el._typed && String(el.value).trim()); };
+function liveDraw(){ if (LIVE.redraw && cur && liveFree() && !midEntry()) { LIVE.redraw = false; render(); toast(LIVE.msg); } }
+function liveRender(snap){
+  renderList();
+  if (!cur || !curDeal()) { renderDetail(); return; }
+  if (fileSnap(cur) === snap) return;
+  const by = curDeal().UpdatedBy; LIVE.redraw = true;
+  LIVE.msg = 'File updated' + (by && by !== U.name ? ' by ' + by : '');
+  if (midEntry()) toast(LIVE.msg + '. The new details will show when you finish this entry.'); else liveDraw();
+}
+async function liveCheck(){
+  if (!U || window.__TEST || document.hidden || LIVE.busy || load.p || !navigator.onLine) return;
+  LIVE.busy = true;
+  try {
+    const j = await (await fetch(API + '?action=rev&n=' + Date.now())).json();
+    if (j.ok && j.v && j.v !== LIVE.v && liveFree() && !load.p) await (load.p = load0(true).finally(() => { load.p = null; }));
+  } catch (e) { /* offline or busy: next time */ } finally { LIVE.busy = false; }
+}
+setInterval(liveCheck, 15000);
+setInterval(liveDraw, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && cur) liveCheck(); });
 // A completed file stays with the SE / TL for 30 days (view only, to download its documents for the customer), then
 // leaves their logins; the desks, the Sales Manager and the owner keep it under "Completed".
 const SALES_KEEP_DAYS = 30;
@@ -2683,7 +2718,10 @@ async function showNames(){
 var PT_AUTO = (function () {
   var NIGHT = 20 * 60 + 30, MORNING = 8 * 60, IDLE = 15 * 60000, last = Date.now();
   function sess() { try { return JSON.parse(localStorage.getItem('pt_portal') || 'null') || {}; } catch (e) { return {}; } }
-  function exempt(u) { u = u || {}; return /dealer\s*principal|owner/i.test(u.designation || '') || String(u.empId || '').toUpperCase() === 'ADMIN'; }
+  function phone() { return /android|iphone|ipad|ipod|arm|aarch64/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''); }
+  // 25 Dec 2026: a Sales Executive's login on a mobile phone stays until he logs out, his password is changed or he is made inactive
+  function exempt(u) { u = u || {}; var d = u.designation || ''; return /dealer\s*principal|owner/i.test(d) || String(u.empId || '').toUpperCase() === 'ADMIN' ||
+    (phone() && /sales\s*(executive|officer|consultant)|\bdse\b|guest\s*experience/i.test(d)); }
   function istMin(ms) { var d = new Date(ms + 5.5 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); }
   function cutoff(at) { var d = new Date(at + 5.5 * 3600e3), day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 5.5 * 3600e3 + NIGHT * 60000; return istMin(at) < NIGHT ? day : day + 864e5; }
   function due() {
