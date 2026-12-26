@@ -1521,8 +1521,8 @@ const EPC_CC = d => epcCCn(d) ? epcCCn(d) + ' CC' : '';
 function epcCard(d){
   if (!deskFin() || !(num(d.EPC) > 0) || !(d.InvoiceNo && d.InvRate) || d.Status === 'Cancelled') return '';
   const cc = d.EngineCC || EPC_CC(d);
-  return card('epc', `EPC form <span class="chip ${d.EpcPrintedAt ? 'ok' : ''}">${d.EpcPrintedAt ? 'Printed · Ref ' + esc(d.EpcRefNo) : 'Not printed'}</span>`,
-    `<p class="mut">Confirmation of the 1% environment protection charge (${rs(d.EPC)}) deposited with Union Bank of India for CPCB. ${d.EpcPrintedAt ? `First printed by ${esc(d.EpcPrintedBy)} on ${esc(fdt(d.EpcPrintedAt))}${num(d.EpcPrints) > 1 ? ', ' + esc(d.EpcPrints) + ' prints' : ''}. A reprint keeps Ref No. ${esc(d.EpcRefNo)}.` : 'The first print takes the next Ref No. The file cannot be completed until this form is printed.'}</p>
+  return card('epc', `EPC form <span class="chip ${d.EpcPrintedAt ? 'ok' : ''}">${d.EpcPrintedAt ? (d.EpcPrintedBy === 'Morning email' ? 'Emailed' : 'Printed') + ' · Ref ' + esc(d.EpcRefNo) : 'Not printed'}</span>`,
+    `<p class="mut">Confirmation of the 1% environment protection charge (${rs(d.EPC)}) deposited with Union Bank of India for CPCB. ${d.EpcMailAt ? `Emailed to the billing desk and accounts on ${esc(fdt(d.EpcMailAt))}. ` : ''}${d.EpcPrintedAt ? `${d.EpcPrintedBy === 'Morning email' ? 'Made by the morning email' : 'First printed by ' + esc(d.EpcPrintedBy)} on ${esc(fdt(d.EpcPrintedAt))}${num(d.EpcPrints) > 1 ? ', ' + esc(d.EpcPrints) + ' prints' : ''}. A reprint keeps Ref No. ${esc(d.EpcRefNo)}.` : 'It goes by email to the billing desk and accounts at 9 am on the next working day. It can also be printed here now; the first print takes the next Ref No.'}</p>
      <p class="mut">Engine cc by model: <b>${esc(cc || 'not known for this model')}</b> · Invoice ${esc(d.InvoiceNo)} dated ${esc(fd(d.InvoiceDate))}</p>
      <button class="pri" data-act="epcPrint">${d.EpcPrintedAt ? 'Print EPC form again' : 'Print EPC form'}</button>`);
 }
