@@ -549,14 +549,14 @@ const CLAIM_FIELDS = [T('Type'),N('Amount'),S('Status',['To be filed','Filed','A
 const PAY_FIELDS = [D('Date'),N('Amount'),T('ReceiptNo'),S('Mode',['Cash','UPI','Cheque','RTGS / NEFT','Card'])];
 const DOC_TYPES = ['Aadhaar','PAN / Form 60','Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','MSME certificate','Registration / affiliation proof','PAN-Aadhaar link status','Authorised person ID','Finance DO','Rent Agreement','Insurance policy','Other'];   // customer documents, uploaded by sales
 const AADHAAR_PARTS = ['Aadhaar','Aadhaar (front)','Aadhaar (back)'];   // one picture of the whole card, or front and back
-const DESK_DOCS = ['Insurance policy','Tax receipt','TRC certificate','RTO Disclaimer'];   // uploaded by the billing desk
+const DESK_DOCS = ['Insurance policy','Tax receipt','TRC certificate','RTO Disclaimer','EPC deposit receipt'];   // uploaded by the billing desk
 const VAS_DOCS = ['CTDMS invoice','Ext. warranty certificate','Accessories invoice','T-Gloss CTDMS invoice','T-Gloss Tally invoice','T-Smile certificate'];   // EDP desk documents, uploaded by the claims desk
 const ACC_DOC = /^Accessories invoice: /, accType = l => 'Accessories invoice: ' + l.LineID;   // one copy per accessories invoice line
 const isVasDoc = t => VAS_DOCS.includes(t) || ACC_DOC.test(t);
 function docLabel(t){ if (!ACC_DOC.test(t)) return t; const ls = (DB.lines || []).filter(l => l.DealID === cur && l.Kind === 'Accessories'), i = ls.findIndex(l => l.LineID === t.slice(21)); return 'Accessories invoice ' + (i >= 0 ? i + 1 : ''); }
-const TABS = [['pend','Pending for me'],['cover','Other desk'],['all','Open'],['mydone','Done by me'],['prop','Proposal requests'],['draft','Not submitted'],['bill','For billing'],['docs','Docs'],['ew','Ext. warranty'],['acc','Accessories'],['tg','T-Gloss'],['ts','T-Smile'],['dn','Delivery note'],['ic','i-Connect pending'],['epc','EPC form'],['finp','Financier payment'],['del','Delivery'],['pol','Policy'],['rto','Registration'],['file','Phys. file'],['claims','Claims'],['bkord','Booking order due'],['psf','Calls due'],['leads','Leads'],['comp','Complaints'],['closed','Completed'],['cxl','Cancelled']];
+const TABS = [['pend','Pending for me'],['cover','Other desk'],['all','Open'],['mydone','Done by me'],['prop','Proposal requests'],['draft','Not submitted'],['bill','For billing'],['docs','Docs'],['ew','Ext. warranty'],['acc','Accessories'],['tg','T-Gloss'],['ts','T-Smile'],['dn','Delivery note'],['ic','i-Connect pending'],['epc','EPC deposit'],['finp','Financier payment'],['del','Delivery'],['pol','Policy'],['rto','Registration'],['file','Phys. file'],['claims','Claims'],['bkord','Booking order due'],['psf','Calls due'],['leads','Leads'],['comp','Complaints'],['closed','Completed'],['cxl','Cancelled']];
 // The desks' work buttons (10 Dec 2026): each pending job is a button with its count; a file shows under every job it waits for.
-const BOARD = {BACKEND: [['prop','Proposal requests'],['docs','Verify documents'],['bill','For invoice'],['pol','Insurance policy'],['rto','Registration'],['file','Physical file'],['epc','EPC form'],['finp','Financier payment']],
+const BOARD = {BACKEND: [['prop','Proposal requests'],['docs','Verify documents'],['bill','For invoice'],['pol','Insurance policy'],['rto','Registration'],['file','Physical file'],['epc','EPC deposit'],['finp','Financier payment']],
   SE: [['sSub','To submit to billing'],['sBack','Sent back by billing'],['sProp','Proposal ready'],['sHold','Vehicle on hold'],['sFinal','Make billing details final'],['sInv','Waiting for invoice'],['sDel','Record delivery'],['sDone','Complete the file'],['sIc','i-Connect pending']],
   CLAIMS: [['bkord','Booking order due'],['dn','Delivery note'],['ic','i-Connect pending'],['ew','Ext. warranty'],['acc','Accessories'],['tg','T-Gloss'],['ts','T-Smile']]};
 BOARD.TL = BOARD.SE.slice(0, 8).concat([['sFinp','Financier payment due']], BOARD.SE.slice(8));
@@ -724,7 +724,11 @@ function rtoMiss(d){
 // "AF" (applied for) and the like are not registration numbers (13 Dec 2026)
 const realReg = v => { const t = String(v || '').trim(); return t.replace(/\s+/g, '').length >= 6 && /\d/.test(t) ? t : ''; };
 const polMiss = d => dlr(d) ? stageMiss(d, ['Insurer','PolicyNo','PolicyDate','PolTenure','PolicyAmt'], ['Insurance policy']) : d.InsBy === 'Customer self' ? stageMiss(d, [], ['Insurance policy']) : d.InsBy ? [] : ['Insurance by (dealer / customer)'];
+// EPC (26 Dec 2026): on files whose vehicle is delivered on or after 26 Dec 2026 the desk enters the bank deposit and its receipt.
+const epcDepNeeded = d => num(d.EPC) > 0 && !!d.InvoiceNo && !!d.InvRate && d.Status !== 'Cancelled' && (!d.DeliveredAt || String(d.DeliveredAt).slice(0, 10) >= '2026-12-26');
+const epcMiss = d => !epcDepNeeded(d) ? [] : [...(d.EpcDepRef ? [] : ['deposit date and bank reference no.']), ...(docsOf(d.DealID).some(x => x.Type === 'EPC deposit receipt') ? [] : ['receipt'])];
 const STAGE_MISS = {
+  epc: epcMiss,
   ew: d => stageMiss(d, ['EWNo','EWDate','EWCertAmt'], ['Ext. warranty certificate']),
   tg: d => stageMiss(d, ['TGlossNo','TGlossDate','TgCtdmsAmt','TgTallyNo','TgTallyDate','TgTallyAmt'], ['T-Gloss CTDMS invoice']),
   ts: d => stageMiss(d, ['TsNo','TsDate','TsInvAmt'], ['T-Smile certificate']),
@@ -734,10 +738,10 @@ const STAGE_MISS = {
 function done(d){ return {pol: (dlr(d) || d.InsBy === 'Customer self' || !d.InsBy) && d.DealKind !== 'Transfer' ? !polMiss(d).length : null, rto: d.DealKind === 'Transfer' ? null : !rtoMiss(d).length, file: d.DeliveredAt ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
   ew: num(d.EWAmt) > 0 ? !STAGE_MISS.ew(d).length : null, acc: num(d.AccAmt) > 0 ? !STAGE_MISS.acc(d).length : null, tg: num(d.TGlossAmt) > 0 ? !STAGE_MISS.tg(d).length : null,
   ts: num(d.TsmileAmt) > 0 ? !STAGE_MISS.ts(d).length : null, dn: d.InvoiceOK ? !STAGE_MISS.dn(d).length : null, ic: icDue(d) ? !icOpen(d) : null,
-  epc: num(d.EPC) > 0 && d.InvoiceNo ? !!d.EpcPrintedAt : null, finp: fin(d) && num(d.NetDisbursed) > 0 && d.InvoiceNo ? calc(d).finDue <= 0 : null}; }
+  epc: epcDepNeeded(d) ? !epcMiss(d).length : num(d.EPC) > 0 && d.InvoiceNo ? !!d.EpcPrintedAt : null, finp: fin(d) && num(d.NetDisbursed) > 0 && d.InvoiceNo ? calc(d).finDue <= 0 : null}; }
 // What each person still has to do on a file: shown in the "Pending for me" tab.
 const nameKey = x => String(x || '').toUpperCase().replace(/[^A-Z]/g, '');
-const DESK_K = [['docs','Verify documents'],['bill','Invoice'],['pol','Insurance policy'],['rto','Registration'],['file','Physical file'],['epc','EPC form'],['finp','Financier payment']];
+const DESK_K = [['docs','Verify documents'],['bill','Invoice'],['pol','Insurance policy'],['rto','Registration'],['file','Physical file'],['epc','EPC deposit'],['finp','Financier payment']];
 const VAS_K = [['ew','Extended warranty'],['acc','Accessories invoice'],['tg','T-Gloss'],['ts','T-Smile'],['dn','Delivery note'],['ic','i-Connect activation']];
 // Toyota i-Connect: models / grades from the server's list (owner can change it); activated by the EDP desk after delivery
 let IC_RULES = [];
@@ -1462,7 +1466,7 @@ function docsHtml(d){
   let rows = `<p class="mut" style="margin:0 0 4px"><b>Customer documents</b> (uploaded by sales)</p>` + (corp(d) && !have0.has('Aadhaar') && !have0.has('Aadhaar (front)') ? '' : aRow) +
     salesT.map(t => row(t, salesUp || (t === 'Insurance policy' && deskUp), t === 'Finance DO' ? ' <span class="mut">(optional)</span>' : t === 'Authorised person ID' ? (have0.has(t) ? '' : ' <span class="miss">needed before delivery</span>') : t === 'Insurance policy' ? (have0.has(t) ? '' : ' <span class="miss">needed to complete the file</span>') : '')).join('') +
     extra.map(t => row(t, false)).join('');
-  rows += `<p class="mut" style="margin:10px 0 4px"><b>Billing desk documents</b></p>` + DESK_DOCS.filter(t => !(t === 'Insurance policy' && d.InsBy === 'Customer self')).map(t => row(t, deskUp)).join('');
+  rows += `<p class="mut" style="margin:10px 0 4px"><b>Billing desk documents</b></p>` + DESK_DOCS.filter(t => !(t === 'Insurance policy' && d.InsBy === 'Customer self') && (t !== 'EPC deposit receipt' || epcDepNeeded(d) || have0.has(t))).map(t => row(t, deskUp)).join('');
   if (isVas()) {   // EDP desk documents: one accessories invoice copy for every accessories invoice entered
     const ls = linesOf(d.DealID, 'Accessories'), lid = new Set(ls.map(l => l.LineID));
     const acc = ls.map((l, i) => row(accType(l), vasUp, '', 'Accessories invoice ' + (i + 1) + (l.No ? ' (' + l.No + ')' : ''))).join('') +
@@ -1521,10 +1525,17 @@ const EPC_CC = d => epcCCn(d) ? epcCCn(d) + ' CC' : '';
 function epcCard(d){
   if (!deskFin() || !(num(d.EPC) > 0) || !(d.InvoiceNo && d.InvRate) || d.Status === 'Cancelled') return '';
   const cc = d.EngineCC || EPC_CC(d);
-  return card('epc', `EPC form <span class="chip ${d.EpcPrintedAt ? 'ok' : ''}">${d.EpcPrintedAt ? (d.EpcPrintedBy === 'Morning email' ? 'Emailed' : 'Printed') + ' · Ref ' + esc(d.EpcRefNo) : 'Not printed'}</span>`,
-    `<p class="mut">Confirmation of the 1% environment protection charge (${rs(d.EPC)}) deposited with Union Bank of India for CPCB. ${d.EpcMailAt ? `Emailed to the billing desk and accounts on ${esc(fdt(d.EpcMailAt))}. ` : ''}${d.EpcPrintedAt ? `${d.EpcPrintedBy === 'Morning email' ? 'Made by the morning email' : 'First printed by ' + esc(d.EpcPrintedBy)} on ${esc(fdt(d.EpcPrintedAt))}${num(d.EpcPrints) > 1 ? ', ' + esc(d.EpcPrints) + ' prints' : ''}. A reprint keeps Ref No. ${esc(d.EpcRefNo)}.` : 'It goes by email to the billing desk and accounts at 9 am on the next working day. It can also be printed here now; the first print takes the next Ref No.'}</p>
+  const need = epcDepNeeded(d), dep = !!d.EpcDepRef, rc = docsOf(d.DealID).filter(x => x.Type === 'EPC deposit receipt'), wk = d.Status === 'Open';
+  const chip = dep ? `<span class="chip ok">Deposited ${esc(fd(d.EpcDepDate))}</span>` : `<span class="chip ${!need && d.EpcPrintedAt ? 'ok' : ''}">${d.EpcPrintedAt ? (d.EpcPrintedBy === 'Morning email' ? 'Emailed' : 'Printed') + ' · Ref ' + esc(d.EpcRefNo) : 'Not printed'}${need ? ' · deposit pending' : ''}</span>`;
+  const rcRow = rc.map((x, i) => `<button data-act="view" data-doc="${esc(x.DocID)}">View receipt${rc.length > 1 ? ' ' + (i + 1) : ''}</button>`).join(' ');
+  const up = wk ? `<button data-act="upload" data-type="EPC deposit receipt">${rc.length ? 'Add another receipt' : 'Upload the receipt'}</button>` : '';
+  let b = `<p class="mut">1% environment protection charge (${rs(d.EPC)}), deposited with Union Bank of India for CPCB. ${d.EpcMailAt ? `Challan emailed to the billing desk and accounts on ${esc(fdt(d.EpcMailAt))}. ` : ''}${d.EpcPrintedAt ? `${d.EpcPrintedBy === 'Morning email' ? 'Form made by the morning email' : 'First printed by ' + esc(d.EpcPrintedBy)} on ${esc(fdt(d.EpcPrintedAt))}${num(d.EpcPrints) > 1 ? ', ' + esc(d.EpcPrints) + ' prints' : ''}. A reprint keeps Ref No. ${esc(d.EpcRefNo)}.` : 'The challan goes by email to the billing desk and accounts at 9 am on the next working day. It can also be printed here now; the first print takes the next Ref No.'}</p>
      <p class="mut">Engine cc by model: <b>${esc(cc || 'not known for this model')}</b> · Invoice ${esc(d.InvoiceNo)} dated ${esc(fd(d.InvoiceDate))}</p>
-     <button class="pri" data-act="epcPrint">${d.EpcPrintedAt ? 'Print EPC form again' : 'Print EPC form'}</button>`);
+     <button ${need && d.EpcPrintedAt ? '' : 'class="pri" '}data-act="epcPrint">${d.EpcPrintedAt ? 'Print EPC form again' : 'Print EPC form'}</button>`;
+  if (dep) b += `<div class="sum" style="margin-top:12px">Deposited <b>${rs(d.EPC)}</b> on <b>${esc(fd(d.EpcDepDate))}</b><br>Bank reference no. <b>${esc(d.EpcDepRef)}</b><br><span class="mut">Entered by ${esc(d.EpcDepBy)} on ${esc(fdt(d.EpcDepAt))}</span>${rc.length ? '' : '<br><span class="miss">Receipt is still to be uploaded</span>'}</div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${rcRow}${up}${wk ? '<button data-act="epcDepDel">Remove this entry</button>' : ''}</div>`;
+  else if (need) b += `<div class="claim" style="margin-top:12px"><b>Deposited in the bank</b><div class="grid" style="margin-top:8px"><label>Date of deposit<input id="epcDt" type="date" value="${today()}" max="${today()}" min="${esc(d.InvoiceDate)}"></label><label>Bank reference no.<input id="epcRf" type="text" autocomplete="off"></label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-act="epcDepAdd">Save the deposit</button>${rcRow}</div><p class="mut" style="margin:6px 0 0">The receipt photo or PDF can be uploaded after this is saved.</p></div>`;
+  return card('epc', `EPC form and deposit ${chip}`, b);
 }
 function epcForm(d){
   const amt = v => num(v) ? Math.round(num(v)) + '/-' : '';
@@ -2050,7 +2061,7 @@ function completeMiss(d){
   missing(d).forEach(t => m.push('Document missing: ' + t));
   const c = calc(d); if (c.due > 0) m.push('Balance pending ' + rs(c.due) + (c.finShort ? ' (includes the financier\'s shortfall of ' + rs(c.finShort) + ')' : ''));
   if (c.finDue > 0) m.push('Payment pending from the financier ' + rs(c.finDue));
-  if (num(d.EPC) > 0 && !d.EpcPrintedAt) m.push('EPC form not printed by the billing desk');
+  if (epcDepNeeded(d)) { if (!d.EpcDepRef) m.push('EPC deposit not entered by the billing desk'); } else if (num(d.EPC) > 0 && !d.EpcPrintedAt) m.push('EPC form not printed by the billing desk');
   if (!d.DeliveredAt) m.push('Delivery is not recorded');
   else if (icOpen(d)) m.push('Toyota i-Connect not activated by the EDP desk');
   return m;
@@ -3463,6 +3474,12 @@ $('right').onclick = async e => {
   else if (act === 'epcPrint') run(async () => {
     const r = await jsonp('epcPrint', {id: cur}); putDeal(r.deal); render(); await printEpc(r.deal); toast('EPC form Ref No. ' + r.deal.EpcRefNo);
   });
+  else if (act === 'epcDepAdd') {
+    const f = {id: cur, date: $('epcDt').value, ref: $('epcRf').value.trim()};
+    if (!f.date) return toast('Kindly enter the date of deposit'); if (!f.ref) return toast('Kindly enter the bank reference no.');
+    run(async () => { const r = await jsonp('epcDeposit', f); putDeal(r.deal); render(); toast(epcMiss(r.deal).length ? 'Deposit saved. Kindly upload the receipt also.' : 'Deposit saved.', 4000); });
+  }
+  else if (act === 'epcDepDel') { if (confirm('Remove this EPC deposit entry?')) run(async () => { const r = await jsonp('epcDeposit', {id: cur, undo: 1}); putDeal(r.deal); render(); toast('Entry removed'); }); }
   else if (act === 'finAdd') {
     const f = {Date: $('finDate').value, Amount: $('finAmt').value, Mode: $('finMode').value, Ref: $('finRef').value.trim()};
     if (!(num(f.Amount) > 0) || !f.Date) return alert('Enter the date and the amount received from the financier');
