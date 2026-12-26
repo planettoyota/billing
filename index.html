@@ -594,6 +594,14 @@ const finSort = a => a.filter(x => String(x).trim().toUpperCase() !== 'SELF').so
 let SRS = [], SR_ONLY = false;   // vehicles CTDMS-invoiced but still in stock (desk, SM, owner only)
 let PIN = '', NAME = '', U = null, DB = {deals:[],docs:[],payments:[],claims:[],lines:[],finpays:[]}, cur = null, tab = 'pend', upType = '', STOCK = [];
 const openSecs = new Set(['cust']);
+// 26 Dec 2026: a file opened from a work box shows that box's section first, already open. It stays there until another file or box
+// is opened, so the section does not jump away while the desk is still typing in it.
+const LEAD = {id: '', tab: '', sec: ''}, LEAD_SEC = {docs: 'docs', pol: 'pol', rto: 'rto', file: 'pfile', epc: 'epc', finp: 'finpay', prop: 'prop', bkord: 'book', dn: 'dn', ew: 'ew', acc: 'acc', tg: 'tg', ts: 'ts', ic: 'ic'};
+function leadSec(d){
+  if (!isDeskRole()) return '';
+  if (LEAD.id !== d.DealID || LEAD.tab !== tab) { const k = LEAD_SEC[tab]; Object.assign(LEAD, {id: d.DealID, tab, sec: k && inTab(d, tab) ? k : ''}); if (LEAD.sec) openSecs.add(LEAD.sec); }
+  return LEAD.sec;
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 25 Nov 2026: Shilpa (billing desk) and Ankit (EDP desk) can each do the other's work; each keeps their own pending list.
@@ -735,9 +743,9 @@ const STAGE_MISS = {
   dn: d => stageMiss(d, ['BkOrderNo','BkOrderDate','DnNo','DnDate'], []),
   acc: d => { const ls = linesOf(d.DealID, 'Accessories'); return ls.length ? ls.filter(l => !l.No).map((l, i) => 'Accessories invoice ' + (i + 1) + ' no.') : (d.AccInvoiceNo ? [] : ['Accessories invoice no.']); }
 };
-function done(d){ return {pol: (dlr(d) || d.InsBy === 'Customer self' || !d.InsBy) && d.DealKind !== 'Transfer' ? !polMiss(d).length : null, rto: d.DealKind === 'Transfer' ? null : !rtoMiss(d).length, file: d.DeliveredAt ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
+function done(d){ return {pol: (dlr(d) || d.InsBy === 'Customer self' || !d.InsBy) && d.DealKind !== 'Transfer' ? !polMiss(d).length : null, rto: d.DealKind === 'Transfer' ? null : !rtoMiss(d).length, file: d.DeliveredAt && d.DealKind !== 'Transfer' ? !!d.FileReceivedAt : null, prop: dlr(d) ? ['Ready','Signed'].includes(d.PropStatus) : null, sub: !!d.SubmittedAt || !!d.InvoiceOK, docs: d.DealKind === 'Transfer' ? null : !missing(d).length && d.DocsVerified==='Yes', bill: !!d.InvoiceOK, del: !!d.DeliveredAt,
   ew: num(d.EWAmt) > 0 ? !STAGE_MISS.ew(d).length : null, acc: num(d.AccAmt) > 0 ? !STAGE_MISS.acc(d).length : null, tg: num(d.TGlossAmt) > 0 ? !STAGE_MISS.tg(d).length : null,
-  ts: num(d.TsmileAmt) > 0 ? !STAGE_MISS.ts(d).length : null, dn: d.InvoiceOK ? !STAGE_MISS.dn(d).length : null, ic: icDue(d) ? !icOpen(d) : null,
+  ts: num(d.TsmileAmt) > 0 ? !STAGE_MISS.ts(d).length : null, dn: d.InvoiceOK && d.DealKind !== 'Transfer' ? !STAGE_MISS.dn(d).length : null, ic: icDue(d) ? !icOpen(d) : null,
   epc: epcDepNeeded(d) ? !epcMiss(d).length : num(d.EPC) > 0 && d.InvoiceNo ? !!d.EpcPrintedAt : null, finp: fin(d) && num(d.NetDisbursed) > 0 && d.InvoiceNo ? calc(d).finDue <= 0 : null}; }
 // What each person still has to do on a file: shown in the "Pending for me" tab.
 const nameKey = x => String(x || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -763,13 +771,18 @@ const vasItems = d => { const x = done(d); return VAS_K.filter(([k]) => x[k] ===
 // A file completed by sales stays workable for a desk until that desk has completed its own part.
 const myDone = d => U.dual ? !!(d.DeskDoneAt && d.VasDoneAt) : U.role === 'BACKEND' ? !!d.DeskDoneAt : U.role === 'CLAIMS' ? !!d.VasDoneAt : !!(d.DeskDoneAt && d.VasDoneAt);
 const workable = d => d.Status === 'Open' || (d.Status === 'Closed' && isVas());
+// a proposal is pending only while the file is with sales; once submitted, the request is over even if "Send" was never pressed
+const propPend = d => d.PropStatus === 'Requested' && d.Status === 'Open' && !d.InvoiceNo && !(d.SubmittedAt || d.InvoiceOK);
 function pendFor(d){ return [...new Set(pendWork(d).concat(careItems(d)))]; }
 // the other desk's pending work (Shilpa covering for Ankit, or Ankit for Shilpa)
 const otherDesk = () => U.dual ? '' : U.role === 'BACKEND' ? 'CLAIMS' : U.role === 'CLAIMS' ? 'BACKEND' : '';
 function pendAs(d, role){ const keep = U.role; try { U.role = role; return pendWork(d); } finally { U.role = keep; } }
 function pendWork(d){
   if (U.role === 'PSF') return [];
-  if (d.Status === 'Cancelled' || (d.Status === 'Closed' && (!isDeskRole() || myDone(d) || String(d.ClosedAt || '').slice(0, 10) < RULE_DAY.deskClosed))) return [];   // files completed before 19 Dec 2026 ask nothing more of the desks
+  // 26 Dec 2026: what the desks see as pending comes only from what is still empty in the file. A file completed by sales, or a part
+  // already marked complete, keeps showing until the item is filled (earlier it disappeared, e.g. registration no. still "AF").
+  if (d.Status === 'Cancelled' || (d.Status === 'Closed' && !isDeskRole())) return [];
+  const nag = d.Status === 'Open' || String(d.ClosedAt || '').slice(0, 10) >= RULE_DAY.deskClosed;   // "part ready to complete": not asked on files completed before 19 Dec 2026
   const x = done(d), r = [], role = U.role, open = d.Status === 'Open';
   if (['SE','TL','SM'].includes(role) && own(d) && open) {
     if (!x.sub && d.PropStatus !== 'Requested') r.push(d.ReturnNote ? 'Sent back by the billing desk' : d.PropStatus === 'Ready' ? 'Proposal ready: submit to billing' : 'Complete and submit to billing');
@@ -778,12 +791,12 @@ function pendWork(d){
     if (d.BillFinalAt && d.DeliveredAt) r.push('Complete the file');
   }
   if (role === 'BACKEND' || role === 'OWNER') {
-    if (d.PropStatus === 'Requested' && open) r.push(!docsOf(d.DealID).some(x => x.Type === 'Insurance proposal' && x.At >= d.PropRequestedAt) ? 'Insurance proposal requested'
+    if (propPend(d)) r.push(!docsOf(d.DealID).some(x => x.Type === 'Insurance proposal' && x.At >= d.PropRequestedAt) ? 'Insurance proposal requested'
       : needsDisc(d) && !docsOf(d.DealID).some(x => x.Type === 'RTO Disclaimer') ? 'Upload the RTO Disclaimer to send the proposal' : 'Proposal uploaded: press "Send proposal to sales"');
-    if (x.sub && !d.DeskDoneAt) { const p = deskItems(d); if (p.length) r.push(...p); else if (d.DeliveredAt) r.push('Billing part ready to complete'); }
+    if (x.sub) { const p = deskItems(d); if (p.length) r.push(...p); else if (d.DeliveredAt && !d.DeskDoneAt && nag) r.push('Billing part ready to complete'); }
   }
   if ((role === 'CLAIMS' || U.dual) && open && d.DealKind !== 'Transfer' && !d.BkOrderNo) r.push('Enter the booking order no. and date');
-  if ((role === 'CLAIMS' || role === 'OWNER' || U.dual) && x.sub && x.bill && !d.VasDoneAt) { const p = vasItems(d); r.push(...(p.length ? p : ['EDP desk part ready to complete'])); }
+  if ((role === 'CLAIMS' || role === 'OWNER' || U.dual) && x.sub && x.bill) { const p = vasItems(d); r.push(...(p.length ? p : !d.VasDoneAt && nag ? ['EDP desk part ready to complete'] : [])); }
   return [...new Set(r)];
 }
 const isDeskRole = () => ['BACKEND','CLAIMS','OWNER'].includes(U.role);   // the desk items apply when an amount is charged
@@ -884,15 +897,16 @@ function inTab(d, t){
   if (t === 'leads') return myLeads(d).length > 0;
   if (t === 'comp') return myComps(d).length > 0;
   if (t === 'all' && U.role === 'PSF') return true;
-  if (!open && !(d.Status === 'Closed' && isDeskRole() && !myDone(d))) return false;   // the desks keep working on completed files
+  if (!open && !(d.Status === 'Closed' && isDeskRole())) return false;   // the desks keep working on completed files
   const x = done(d);
-  if (t === 'prop') return d.PropStatus === 'Requested';
+  if (t === 'prop') return propPend(d);
+  if (t === 'all') return open || pendWork(d).length > 0;
   if (t === 'draft') return !x.sub;
   if (deskOnly() && withSales(d)) return false;   // for the desks a file with sales shows only under "With sales"
   if (t === 'bill') return x.sub && !x.bill;
   if (t === 'claims') return openClaims(d) > 0;
   if (t === 'pol' || t === 'rto') return x.sub && x[t] === false;
-  return t === 'all' || x[t] === false;
+  return x[t] === false;
 }
 
 /* ---------- The enquiry of this file (5 Dec 2026): picked by the salesperson, so the conversion is credited even with another mobile ---------- */
@@ -1046,8 +1060,8 @@ function waitingOn(d){
     else if (d.DeliveredAt) w.push(d.SE + ' (complete the file)');
   }
   if (d.PropStatus === 'Requested' && open) w.push('Billing desk (insurance proposal)');
-  if (x.sub && !d.DeskDoneAt) { const p = deskItems(d); w.push('Billing desk' + (p.length ? ' (' + p.slice(0, 2).join(', ') + (p.length > 2 ? ' +' + (p.length - 2) : '') + ')' : ' (complete part)')); }
-  if (x.sub && x.bill && !d.VasDoneAt) { const p = edpPending(d).map(e => e[1]); w.push('EDP desk' + (p.length ? ' (' + p.join(', ') + ')' : ' (complete part)')); }
+  if (x.sub && (!d.DeskDoneAt || deskItems(d).length)) { const p = deskItems(d); w.push('Billing desk' + (p.length ? ' (' + p.slice(0, 2).join(', ') + (p.length > 2 ? ' +' + (p.length - 2) : '') + ')' : ' (complete part)')); }
+  if (x.sub && x.bill && (!d.VasDoneAt || edpPending(d).length)) { const p = edpPending(d).map(e => e[1]); w.push('EDP desk' + (p.length ? ' (' + p.join(', ') + ')' : ' (complete part)')); }
   const mine = U.dual ? /^(Billing|EDP) desk/ : U.role === 'BACKEND' ? /^Billing desk/ : U.role === 'CLAIMS' ? /^EDP desk/ : null;
   return [...new Set(w)].filter(t => !mine || !mine.test(t)).filter(t => !(own(d) && ['SE','TL','SM'].includes(U.role) && t.indexOf(d.SE + ' (') === 0));
 }
@@ -1065,7 +1079,7 @@ function edpRow(d){
   return `<div class="edp"><span>EDP desk:</span>${h}</div>`;
 }
 function grpOf(d){
-  if (d.Status === 'Cancelled' || (d.Status === 'Closed' && !(isDeskRole() && !myDone(d)))) return 'shut';
+  if (d.Status === 'Cancelled' || (d.Status === 'Closed' && !(isDeskRole() && pendFor(d).length))) return 'shut';
   if (pendFor(d).length) return 'me';
   const x = done(d);
   if (d.Status === 'Open' && x.bill && !d.DeliveredAt) return 'ready';
@@ -1094,7 +1108,7 @@ function cardHtml(d){
       <div>${ageBadge(d)}<div class="pay">${d.DealKind === 'Transfer' ? '' : pst === 'Full received' ? 'Paid in full' : pst === 'Less received' ? 'Part paid' : 'No payment'}</div></div></div>
     <div class="sbar">${st.map(s => `<i class="${s[1]}"></i>`).join('')}</div>
     <div class="slab">${st.map((s, i) => i === ci ? `<b>${s[0]}</b>` : `<span>${s[0]}</span>`).join('')}</div>
-    ${nxt}${edpRow(d)}</div>`;
+    ${nxt}${tab === 'file' && isBack() && inTab(d, 'file') ? `<div style="margin:8px 0 2px"><button class="pri" data-act="fileGot" data-fid="${esc(d.DealID)}">Physical file received today</button></div>` : ''}${edpRow(d)}</div>`;
 }
 function fld(f, v, edit){
   const k = f.k, rel = (k === 'RelType' || k === 'RelName') && !v.RelType && !v.RelName ? relSplit(v.Relation)[k] : '';   // older files: split the saved S/o name
@@ -1186,7 +1200,7 @@ function nextBanner(d){
     const rest = mine.slice(1);
     return box('', 'Your next step', main, rest.length ? 'After that: ' + esc(rest.join(' · ')) : '');
   }
-  if (d.Status === 'Closed' && !(isDeskRole() && !myDone(d))) return box('n', 'File completed', 'Nothing pending' + (d.ClosedAt ? ' · completed on ' + esc(d.ClosedAt) : ''));
+  if (d.Status === 'Closed' && !(isDeskRole() && pendFor(d).length)) return box('n', 'File completed', 'Nothing pending' + (d.ClosedAt ? ' · completed on ' + esc(d.ClosedAt) : ''));
   if (grpOf(d) === 'ready') return box('d', 'Ready', 'All checks done: hand over the car' + (d.DeliveryDate ? ' · ' + esc(fdt(d.DeliveryDate)) : ''));
   const w = waitingOn(d);
   if (w.length) return box('w', 'Waiting for', esc(w[0]), w.length > 1 ? 'Also: ' + esc(w.slice(1).join(' · ')) : '');
@@ -1242,8 +1256,8 @@ function renderDetail(){
   if (role === 'BACKEND' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop = `<div class="card"><h3>Billing part</h3><div class="sum">${deskItems(d).length ? 'Still pending: <b>' + esc(deskItems(d).join(', ')) + '</b>. ' : 'Nothing is pending. '}The claims desk completes its own part, and sales completes the file.<br>${partHtml(d, 'billing')}</div></div>`;
   if ((role === 'CLAIMS' || U.dual) && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<div class="card"><h3>EDP desk part</h3><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>. ' : 'Nothing is pending. '}The billing desk completes its own part.<br>${partHtml(d, 'vas')}</div></div>`;
   // covering for the other desk: its part, folded, under one's own
-  if (role === 'BACKEND' && !U.dual && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>EDP desk part</b> <span class="mut">(cover for the EDP desk)</span> ${d.VasDoneAt ? '<span class="chip ok">Done</span>' : vasItems(d).length ? '<span class="chip">' + vasItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'vas', true)}</div></details>`;
-  if (role === 'CLAIMS' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>Billing part</b> <span class="mut">(cover for the billing desk)</span> ${d.DeskDoneAt ? '<span class="chip ok">Done</span>' : deskItems(d).length ? '<span class="chip">' + deskItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${deskItems(d).length ? 'Still pending: <b>' + esc(deskItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'billing', true)}</div></details>`;
+  if (role === 'BACKEND' && !U.dual && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>EDP desk part</b> <span class="mut">(cover for the EDP desk)</span> ${d.VasDoneAt && !vasItems(d).length ? '<span class="chip ok">Done</span>' : vasItems(d).length ? '<span class="chip">' + vasItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'vas', true)}</div></details>`;
+  if (role === 'CLAIMS' && workable(d) && (d.SubmittedAt || d.InvoiceOK)) partTop += `<details class="card"><summary><b>Billing part</b> <span class="mut">(cover for the billing desk)</span> ${d.DeskDoneAt && !deskItems(d).length ? '<span class="chip ok">Done</span>' : deskItems(d).length ? '<span class="chip">' + deskItems(d).length + ' pending</span>' : ''}</summary><div class="sum">${deskItems(d).length ? 'Still pending: <b>' + esc(deskItems(d).join(', ')) + '</b>.' : 'Nothing is pending.'}<br>${partHtml(d, 'billing', true)}</div></details>`;
   let deskCard = '', vasCard = '';
   if (isBack() && workable(d)) {
     deskCard = `<div class="card"><h3>Billing desk</h3>` + (d.SubmittedAt
@@ -1257,6 +1271,7 @@ function renderDetail(){
     (vasItems(d).length ? 'Still pending: <b>' + esc(vasItems(d).join(', ')) + '</b>. ' : 'Nothing is pending. ') + partHtml(d, 'vas') + `</div></div>`;
   const closedSum = !open && d.Status === 'Closed' ? `<div class="sum">File completed${d.ClosedBy ? ' by ' + esc(d.ClosedBy) + ' on ' + esc(d.ClosedAt) : ''}. Billing part: ${esc(d.DeskDoneBy || 'pending')} ${esc(d.DeskDoneAt)} · Claims desk part: ${esc(d.VasDoneBy || 'pending')} ${esc(d.VasDoneAt)}</div>` : '';
   const vbar = d.Chassis ? `<div class="sum">Vehicle: <b>${esc(veh(d))}</b> · ${esc(d.Colour)} · Chassis <b>${esc(chs(d))}</b> · Engine <b>${esc(d.EngineNo || '—')}</b> · Suffix <b>${esc(d.Suffix || '—')}</b> · Mfg. <b>${esc(mfgMY(d) || '—')}</b></div>` : '';
+  const lead = leadSec(d);   // before the cards are made, so that it opens
   const SEC = {};   // each section's card, put in order below
   SECTIONS.forEach(s => {
     if (s.k === 'docs') { SEC.docs = docsHtml(d); return; }
@@ -1292,11 +1307,12 @@ function renderDetail(){
     const pst = d.PropStatus || '';
     SEC[s.k] = card(s.k, s.t + (s.sum ? ` <span class="chip ok">Total ${rs(calc(d).total)}</span>` : '') + (s.k === 'ins' && dlr(d) ? ` <span class="chip ${pst === 'Signed' || pst === 'Ready' ? 'ok' : pst ? '' : 'na'}">Proposal: ${pst || 'not requested'}</span>` : '') + (s.k === 'ic' ? (d.IcActDate ? ` <span class="chip ok">✓ Activated ${esc(fd(d.IcActDate))}</span>` : naOf(d).IcActDate ? ' <span class="chip na">Not applicable</span>' : ' <span class="chip warn">Not activated yet</span>') : ''), body);
   });
-  // order of the cards: the desks see their own work first
-  const order = U.dual ? ['docs','print','desk','pol','rto','book','dn','ew','acc','tg','ts'] : role === 'BACKEND' ? ['docs','print','desk','pol','rto']
+  // order of the cards: the desks see their own work first, and the work of the chosen box before everything
+  const order = U.dual ? ['docs','print','desk','pol','rto','pfile','book','dn','ew','acc','tg','ts'] : role === 'BACKEND' ? ['docs','print','desk','pol','rto','pfile']
     : role === 'CLAIMS' ? ['docs','print','book','dn','ew','acc','tg','ts'] : ['print','desk','vas'];
   const put = k => k === 'print' ? printCard : k === 'desk' ? deskCard : k === 'vas' ? vasCard : (SEC[k] || '');
-  h += careCard(d) + partTop + closedSum + vbar + enqCard(d) + order.map(put).join('') + epcCard(d) + finCard(d) + SECTIONS.map(x => x.k).filter(k => !order.includes(k)).map(put).join('');
+  const pick = k => k === 'epc' ? epcCard(d) : k === 'finpay' ? finCard(d) : k === 'docs' || k === 'prop' ? (SEC[k] || '') : put(k), not = k => k !== lead;
+  h += careCard(d) + (lead ? pick(lead) : '') + partTop + closedSum + vbar + enqCard(d) + order.filter(not).map(put).join('') + (not('epc') ? epcCard(d) : '') + (not('finpay') ? finCard(d) : '') + SECTIONS.map(x => x.k).filter(k => !order.includes(k) && not(k)).map(put).join('');
   if (open && mine && !d.SubmittedAt && !d.InvoiceOK) h += `<div class="card"><h3>Finish</h3><p class="mut">Everything you type is saved by itself. Submit sends the file to the billing department. Price & charges, Vehicle & billing and Delivery details are filled later, when the file is final; you can submit before printing the forms.</p>
     <button class="pri" data-act="submit">Submit to billing department</button></div>`;
   if (open && mine && (d.SubmittedAt || d.InvoiceOK)) {
@@ -1392,7 +1408,7 @@ async function printAmend(d, a){
 // "Complete my part" for one desk, or who completed it (with undo).
 function partHtml(d, part, cover){
   const at = part === 'vas' ? d.VasDoneAt : d.DeskDoneAt, by = part === 'vas' ? d.VasDoneBy : d.DeskDoneBy, word = part === 'vas' ? 'EDP desk part' : 'Billing part';
-  return at ? `<b>${word} completed</b> by ${esc(by)} on ${esc(at)} <button data-act="undone" data-part="${part}">Undo</button>`
+  return at ? `<b>${word} completed</b> by ${esc(by)} on ${esc(at)} <button data-act="undone" data-part="${part}">Undo</button>` + (deskOpen(d, part).length ? naHtml(d, part) : '')
     : `<button class="pri" data-act="done" data-part="${part}">${cover ? 'Complete the ' + word.toLowerCase().replace('edp', 'EDP') : 'Complete my part'}</button>` + naHtml(d, part);
 }
 // Required items still empty, each with "N/A" (not applicable, with a reason), and the items already marked.
@@ -1480,11 +1496,11 @@ function docsHtml(d){
   }
   const ver = d.DocsVerified === 'Yes';
   let foot = ver ? `<p class="mut">Verified by ${esc(d.DocsVerifiedBy)}</p>` : '';
-  if (isBack() && d.Status === 'Open') foot += ver
+  if (isBack() && workable(d) && !withSales(d)) foot += ver
     ? `<button data-act="verify" data-v="">Undo verification</button>`
     : `<button class="pri" data-act="verify" data-v="Yes" ${miss.length?'disabled':''}>Mark documents verified</button>`;
   if (isDeskRole() && docs.length) foot += ` <button data-act="zip">Download all documents (${docs.length})</button>`;
-  return card('docs', `Documents <span class="chip ${ver&&!miss.length?'ok':''}">${miss.length?miss.length+' missing':ver?'Verified':'To verify'}</span>`, rows + `<div style="margin-top:10px">${foot}</div>`);
+  return card('docs', `Documents <span class="chip ${ver&&!miss.length?'ok':''}">${miss.length?miss.length+' missing':ver?'Verified':'To verify'}</span>`, (isBack() && workable(d) && !withSales(d) && !ver && !miss.length ? '<div style="margin:4px 0 12px"><button class="pri" data-act="verify" data-v="Yes">Mark documents verified</button></div>' : '') + rows + `<div style="margin-top:10px">${foot}</div>`);
 }
 function claimsHtml(d){
   const cl = claimsOf(d.DealID);
@@ -1506,17 +1522,17 @@ function paysHtml(d){
 // Payment due from the financier (finance cases): what is due, what came and when, and what is pending.
 function finCard(d){
   if (!fin(d) || !(num(d.NetDisbursed) > 0) || d.DealKind === 'Transfer') return '';
-  const c = calc(d), ps = finPaysOf(d.DealID), tl = U.role === 'TL', can = (deskFin() || tl) && d.Status === 'Open';
+  const c = calc(d), ps = finPaysOf(d.DealID), tl = U.role === 'TL', can = tl ? d.Status === 'Open' : deskFin() && (d.Status === 'Open' || d.Status === 'Closed');
   const chip = c.finDue > 0 ? `<span class="chip">Pending ${rs(c.finDue)}</span>` : `<span class="chip ok">${d.FinFinalAt && c.finShort ? 'Closed short' : 'Received in full'}</span>`;
   const rows = ps.map(p => `<tr><td>${esc(fd(p.Date))}</td><td style="text-align:right;padding-right:14px"><b>${rs(p.Amount)}</b></td><td>${esc(p.Mode || '')}</td><td>${esc(p.Ref || '')}</td><td class="mut">${esc(p.By)}</td>${can ? `<td>${!tl || p.By === U.name ? `<button data-act="finDel" data-fid="${esc(p.FinPayID)}">Remove</button>` : ''}</td>` : ''}</tr>`).join('');
   const when = p => d.DeliveredAt ? (p.Date <= String(d.DeliveredAt).slice(0, 10) ? 'before delivery' : 'after delivery') : 'before delivery';
   let b = `<div class="sum">Financier <b>${esc(d.Financier || '-')}</b>${d.FinBranch ? ', ' + esc(d.FinBranch) : ''}<br>Due from the financier (net disbursed amount) <b>${rs(d.NetDisbursed)}</b> · Received <b>${rs(c.finRecv)}</b> · Pending <b>${rs(c.finDue)}</b>` +
     (ps.length ? '<br><span class="mut">' + ps.map(p => rs(p.Amount) + ' on ' + fd(p.Date) + ' (' + when(p) + ')').join('; ') + '</span>' : '') +
-    (d.FinFinalAt ? `<br><span class="miss">Financier's payment marked final by ${esc(d.FinFinalBy)} on ${esc(fdt(d.FinFinalAt))}. Short ${rs(c.finShort)}: due from the customer.</span>${can && !tl ? ' <button data-act="finFinalUndo">Undo</button>' : ''}` : '') + `</div>`;
+    (d.FinFinalAt ? `<br><span class="miss">Financier's payment marked final by ${esc(d.FinFinalBy)} on ${esc(fdt(d.FinFinalAt))}. Short ${rs(c.finShort)}: due from the customer.</span>${can && !tl && d.Status === 'Open' ? ' <button data-act="finFinalUndo">Undo</button>' : ''}` : '') + `</div>`;
   if (ps.length) b += `<table class="kv" style="width:100%;margin-top:8px"><tr><td><b>Released on</b></td><td style="text-align:right;padding-right:14px"><b>Amount</b></td><td><b>Mode</b></td><td><b>UTR / reference</b></td><td><b>Entered by</b></td>${can ? '<td></td>' : ''}</tr>${rows}</table>`;
   if (can && c.finDue > 0) b += `<div class="claim" id="finNew"><b>Money received from the financier</b><div class="grid" style="margin-top:8px">
       <label>Date released<input id="finDate" type="date" value="${today()}"></label><label>Amount (₹)<input id="finAmt" type="number" min="1" value="${c.finDue}"></label><label>Payment mode<select id="finMode">${['RTGS / NEFT','IMPS','Cheque','Demand Draft'].map(m => `<option>${m}</option>`).join('')}</select></label><label>UTR / cheque no.<input id="finRef" type="text"></label></div>
-      <button class="pri" data-act="finAdd">Add financier payment</button>${!tl && !d.FinFinalAt && c.finRecv > 0 ? ' <button data-act="finFinal">Financier paid less: collect the rest from the customer</button>' : ''}</div>`;
+      <button class="pri" data-act="finAdd">Add financier payment</button>${!tl && d.Status === 'Open' && !d.FinFinalAt && c.finRecv > 0 ? ' <button data-act="finFinal">Financier paid less: collect the rest from the customer</button>' : ''}</div>`;
   if (!deskFin() && !tl) b += `<p class="mut">The billing desk or the team leader enters the financier's payment when it arrives. The file can be completed only after the financier has paid in full, or any shortfall is received from the customer.</p>`;
   return card('finpay', `Payment from financier ${chip}`, b);
 }
@@ -1525,7 +1541,7 @@ const EPC_CC = d => epcCCn(d) ? epcCCn(d) + ' CC' : '';
 function epcCard(d){
   if (!deskFin() || !(num(d.EPC) > 0) || !(d.InvoiceNo && d.InvRate) || d.Status === 'Cancelled') return '';
   const cc = d.EngineCC || EPC_CC(d);
-  const need = epcDepNeeded(d), dep = !!d.EpcDepRef, rc = docsOf(d.DealID).filter(x => x.Type === 'EPC deposit receipt'), wk = d.Status === 'Open';
+  const need = epcDepNeeded(d), dep = !!d.EpcDepRef, rc = docsOf(d.DealID).filter(x => x.Type === 'EPC deposit receipt'), wk = d.Status === 'Open' || d.Status === 'Closed';
   const chip = dep ? `<span class="chip ok">Deposited ${esc(fd(d.EpcDepDate))}</span>` : `<span class="chip ${!need && d.EpcPrintedAt ? 'ok' : ''}">${d.EpcPrintedAt ? (d.EpcPrintedBy === 'Morning email' ? 'Emailed' : 'Printed') + ' · Ref ' + esc(d.EpcRefNo) : 'Not printed'}${need ? ' · deposit pending' : ''}</span>`;
   const rcRow = rc.map((x, i) => `<button data-act="view" data-doc="${esc(x.DocID)}">View receipt${rc.length > 1 ? ' ' + (i + 1) : ''}</button>`).join(' ');
   const up = wk ? `<button data-act="upload" data-type="EPC deposit receipt">${rc.length ? 'Add another receipt' : 'Upload the receipt'}</button>` : '';
@@ -2531,6 +2547,12 @@ function changed(box, base){
   return f;
 }
 const negative = f => Object.keys(f).find(k => /^\s*-/.test(String(f[k])) && /^-?[\d.,\s]+$/.test(String(f[k])));
+// Physical file box: marks the file received today without opening it; another date can be typed in the file.
+async function fileGot(id){
+  const d = DB.deals.find(x => x.DealID === id); if (!d || !confirm('Physical file of ' + d.Customer + ' received today?')) return;
+  if (!(await flushSave())) return;
+  run(async () => { const r = await jsonp('updateDeal', {id, fields: {FileReceivedAt: today()}}); putDeal(r.deal); render(); toast('Physical file received: ' + d.Customer); });
+}
 async function saveDeal(fields, msg){
   if (!Object.keys(fields).length) return toast('Nothing changed');
   const neg = negative(fields); if (neg) return toast((L[neg] || neg) + ' cannot be negative');
@@ -3091,7 +3113,7 @@ $('outBtn').onclick = async () => { if (await flushSave()) logout(); };
 $('refBtn').onclick = async () => { if (await flushSave()) run(load); };
 $('newBtn').onclick = async () => { if (await flushSave()) newDealForm(); };
 /* ---------- Dashboard (9 Dec 2026): where every file stands, for the owner, the Sales Manager and the team leaders ---------- */
-const canDash = () => U && ['OWNER','SM','TL','SE','BACKEND','CLAIMS'].includes(U.role);
+const canDash = () => U && ['OWNER','SM','TL','SE','CLAIMS'].includes(U.role);   // not for the billing desk: its boxes show all pending work (26 Dec 2026)
 const DASH = {view: 's2', mon: 0};
 // the desks' own work on the dashboard (10 Dec 2026): the billing desk's items, the EDP desk's items; the owner and the Sales Manager see both
 const dWorkKeys = () => U.dual ? DESK_K.concat(VAS_K.filter(([k]) => k !== 'ic')) : U.role === 'BACKEND' ? DESK_K : U.role === 'CLAIMS' ? VAS_K.filter(([k]) => k !== 'ic') : ['OWNER','SM'].includes(U.role) ? DESK_K.filter(([k]) => k !== 'bill').concat(VAS_K.filter(([k]) => k !== 'ic')) : [];
@@ -3287,7 +3309,7 @@ $('seF').onchange = render;
 $('alertBtn').onclick = () => { try { Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Alerts are on while the app is open' : 'Alerts were not allowed in this browser'); render(); }); } catch (_) { toast('This browser cannot show alerts'); } };
 $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } };
 $('board').onclick = $('tabs').onclick;   // the desks' work buttons open the same lists
-$('list').onclick = async e => { if (e.target.closest('[data-act=findOld]')) return findOldFiles(); const it = e.target.closest('.item'); if (!it || it.dataset.id === cur) return; if (!(await flushSave())) return; cur = it.dataset.id; asSet('saved'); $('right').scrollTop = 0; render(); };
+$('list').onclick = async e => { if (e.target.closest('[data-act=findOld]')) return findOldFiles(); { const g = e.target.closest('[data-act=fileGot]'); if (g) return fileGot(g.dataset.fid); } const it = e.target.closest('.item'); if (!it || it.dataset.id === cur) return; if (!(await flushSave())) return; cur = it.dataset.id; asSet('saved'); $('right').scrollTop = 0; render(); };
 $('viewer').onclick = e => { if (e.target.dataset.close || e.target === $('viewer')) { URL.revokeObjectURL($('viewer').dataset.url); $('viewer').classList.add('hide'); $('viewer').innerHTML = ''; } };
 $('fileIn').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) doUploads(f); };
 $('right').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.sec; if (k) { if (e.target.open) openSecs.add(k); else openSecs.delete(k); } }, true);
