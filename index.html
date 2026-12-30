@@ -1149,6 +1149,9 @@ function fld(f, v, edit){
 // One section's fields. d is the saved deal (null for a new file); v holds the values to show.
 function gridInner(sk, v, d){
   const f = sk === 'new' ? secOf('cust').f.filter(x => !x.ro).concat(secOf('veh').f) : sk === 'payNew' ? PAY_FIELDS : secOf(sk).f;
+  // Only one choice (Ebella has only E3): it is taken here, so that the next list (colour, suffix) opens too.
+  if (MODELS.length && f.some(x => x.t === 'qms')) { v = Object.assign({}, v);
+    QORDER.forEach((k, i) => { if (v[k] || (d && !canEdit(k, d)) || !QORDER.slice(0, i).every(x => v[x])) return; const o = qmsOpts(k, v); if (o.length === 1) v[k] = o[0]; }); }
   return f.filter(x => !x.show || x.show(v)).map(x => fld(x, v, !d || canEdit(x.k, d))).join('');
 }
 const grid = (sk, v, d) => `<div class="grid" data-grid="${sk}">${gridInner(sk, v, d)}</div>`;
