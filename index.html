@@ -394,7 +394,7 @@ const L = {SE:'Sales Executive',Customer:'Customer name',Mobile:'Mobile',Address
   Exchange:'Exchange vehicle',OldCarValue:'Old car value',ExOwner:'Old vehicle owner name',ExRelation:'Relation with customer',ExModel:'Old vehicle model',ExYear:'Old vehicle year',ExChassis:'Old vehicle chassis no.',ExRegNo:'Old vehicle regn. no.',
   Chassis:'Chassis no.',_veh:'Vehicle (search uninvoiced stock)',EngineNo:'Engine no.',Suffix:'Suffix code',MfgYear:'Mfg. year',PaymentStatus:'Payment status',InvoiceNo:'Invoice no.',InvoiceDate:'Invoice date',InvoiceAmt:'Invoice amount (₹)',
   EWNo:'Ext. warranty certificate no.',EWDate:'Ext. warranty punched on',AccInvoiceNo:'Accessories invoice no.',AccInvoiceAmt:'Accessories invoice amount (₹)',TGlossNo:'T-Gloss reference no.',TGlossDate:'T-Gloss punched on',
-  DeliveryDate:'Delivery date and time',Insurer:'Insurance company',PolicyNo:'Insurance policy no.',PolicyDate:'Policy date',RtoStatus:'RTO status',RegNo:'Registration no.',HSRP:'HSRP',FileReceivedAt:'Physical file received on',Type:'Claim type',Status:'Status',FiledDate:'Filed on',TKMRef:'TKM reference',ReceivedDate:'Received on',DeliveryBy:'Delivery taken by',AuthName:'Authorised person name',AuthMobile:'Authorised person mobile',AuthEmail:'Email',AuthIdType:'ID type',AuthIdNo:'ID number',Date:'Date',Amount:'Amount (₹)',ReceiptNo:'Receipt no.',Mode:'Mode'};
+  DeliveryDate:'Delivery date and time',Insurer:'Insurance company',PolicyNo:'Insurance policy no.',PolicyDate:'Policy date',RtoStatus:'RTO status',RegNo:'Registration no.',HSRP:'HSRP',FileReceivedAt:'Physical file received on',Type:'Claim type',Status:'Status',FiledDate:'Filed on',TKMRef:'TKM reference',ReceivedDate:'Received on',DeliveryBy:'Delivery taken by',AuthName:'Authorised person name',AuthMobile:'Authorised person mobile',AuthEmail:'Email',AuthIdType:'ID type',AuthIdNo:'ID number',Date:'Date',Amount:'Amount (₹)',ReceiptNo:'Receipt no.',UTR:'UTR no.',Mode:'Mode'};
 // Billing address = the permanent address; Shipping address = the temporary address. New fields of the desks.
 Object.assign(L, {Address:'Billing address with PIN code', TempAddress:'Shipping address',
   EWNo:'Ext. warranty certificate no.', EWDate:'Certificate date', EWCertAmt:'Certificate amount (₹)',
@@ -546,7 +546,28 @@ const own = d => U.role !== 'PSF' && !['SE','TL'].includes(U.role) || d.SE === U
 const VAS_F = ['EWNo','EWDate','AccInvoiceNo','AccInvoiceAmt','TGlossNo','TGlossDate','EWCertAmt','TgCtdmsAmt','TgTallyNo','TgTallyDate','TgTallyAmt','TsNo','TsDate','TsInvAmt','DnNo','DnDate','DnName','DnMobile','DnPin'];
 const LINE_FIELDS = [T('No'),{k:'Date',t:'date'},N('Amount')];
 const CLAIM_FIELDS = [T('Type'),N('Amount'),S('Status',['To be filed','Filed','Approved','Received','Rejected']),D('FiledDate'),T('TKMRef'),D('ReceivedDate'),T('Remarks')];
-const PAY_FIELDS = [D('Date'),N('Amount'),T('ReceiptNo'),S('Mode',['Cash','UPI','Cheque','RTGS / NEFT','Card'])];
+// UTR / reference for every receipt except cash (1 Jan 2027)
+const UTR_LAB = {UPI:'UTR no. (12 digits)','RTGS / NEFT':'UTR no.',IMPS:'UTR no. (12 digits)',Cheque:'Cheque no.','Demand Draft':'DD no.',Card:'Card approval / reference no.'};
+const PAY_FIELDS = [D('Date'),N('Amount'),S('Mode',['Cash','UPI','Cheque','RTGS / NEFT','Card']),T('UTR',{show:v => !!v.Mode && v.Mode !== 'Cash', lab:v => (UTR_LAB[v.Mode] || 'UTR no.') + ' <span class="miss">*</span>'}),T('ReceiptNo')];
+function utrErr(mode, ref){   // the same rules as the server
+  const r = String(ref || '').toUpperCase().replace(/[\s.\-]/g, '');
+  if (!mode) return 'Kindly choose the payment mode';
+  if (mode === 'Cash') return '';
+  if (!r) return 'Kindly enter the ' + UTR_LAB[mode];
+  if ((mode === 'UPI' || mode === 'IMPS') && !/^\d{12}$/.test(r)) return 'Kindly check the UTR no.: for ' + mode + ' it has 12 digits';
+  if ((mode === 'Cheque' || mode === 'Demand Draft') && !/^\d{6,12}$/.test(r)) return 'Kindly check the ' + UTR_LAB[mode] + ' (6 digits)';
+  if (mode === 'Card' && !/^[A-Z0-9]{4,20}$/.test(r)) return 'Kindly check the card approval / reference no.';
+  if (mode === 'RTGS / NEFT' && !/^(?=.*\d)[A-Z0-9]{10,22}$/.test(r)) return 'Kindly check the UTR no.: for RTGS / NEFT it has 10 to 22 letters and numbers';
+  return '';
+}
+const payGrid = (v, edit) => PAY_FIELDS.filter(f => !f.show || f.show(v)).map(f => fld(f, v, edit)).join('');   // no UTR box for cash
+// A payment that looks the same as one already entered: the question is shown once, and it is saved only on OK.
+async function paySend(action, data){
+  try { return await jsonp(action, data); }
+  catch (e) { if (!/^CONFIRM:/.test(e.message)) throw e;
+    if (!confirm('Kindly check before saving\n\n' + e.message.slice(8) + '\n\nIs this a separate payment? Press OK to save it, or Cancel to go back.')) throw new Error('Not saved');
+    return await jsonp(action, Object.assign({}, data, {sure: 1})); }
+}
 const DOC_TYPES = ['Aadhaar','PAN / Form 60','Firm / company PAN','Signatory Aadhaar','Signatory PAN','GST certificate','MSME certificate','Registration / affiliation proof','PAN-Aadhaar link status','Authorised person ID','Finance DO','Rent Agreement','Insurance policy','Other'];   // customer documents, uploaded by sales
 const AADHAAR_PARTS = ['Aadhaar','Aadhaar (front)','Aadhaar (back)'];   // one picture of the whole card, or front and back
 const DESK_DOCS = ['Insurance policy','Tax receipt','TRC certificate','RTO Disclaimer','EPC deposit receipt'];   // uploaded by the billing desk
@@ -1515,8 +1536,8 @@ function claimsHtml(d){
 function paysHtml(d){
   const ps = paysOf(d.DealID), bk = isOwner(), c = calc(d);   // only the owner corrects a payment
   const canAdd = d.Status === 'Open' && own(d) && !['BACKEND','CLAIMS'].includes(U.role);
-  const rows = ps.map(p => `<div class="claim" data-pid="${esc(p.PayID)}"><div class="grid">${PAY_FIELDS.map(f => fld(f, p, bk)).join('')}</div>
-    ${bk?`<button data-act="savePay" data-pid="${esc(p.PayID)}">Save correction</button>`:''}</div>`).join('');
+  const rows = ps.map(p => `<div class="claim" data-pid="${esc(p.PayID)}"><div class="grid">${payGrid(p, bk)}</div>
+    ${bk?`<button data-act="savePay" data-pid="${esc(p.PayID)}">Save correction</button> <button data-act="delPay" data-pid="${esc(p.PayID)}">Remove this entry</button>`:''}</div>`).join('');
   const add = canAdd ? `<div class="claim" id="payNew"><b>New payment</b><div class="grid" style="margin-top:8px">${gridInner('payNew', {Date: today()}, null)}</div><button class="pri" data-act="addPay">Add payment</button></div>` : '';
   const oldCar = c.old ? `<div class="sum">Old car given in exchange, counted as payment: <b>${rs(c.old)}</b></div>` : '';
   return card('pay', `Payments received <span class="chip ${c.status==='Full received'?'ok':c.status==='Pending'?'na':''}">${c.status} · ${rs(c.paid)}</span>`, oldCar + (rows || '<p class="mut">No payments recorded.</p>') + add);
@@ -1534,7 +1555,7 @@ function finCard(d){
     (d.FinFinalAt ? `<br><span class="miss">Financier's payment marked final by ${esc(d.FinFinalBy)} on ${esc(fdt(d.FinFinalAt))}. Short ${rs(c.finShort)}: due from the customer.</span>${can && !tl && d.Status === 'Open' ? ' <button data-act="finFinalUndo">Undo</button>' : ''}` : '') + `</div>`;
   if (ps.length) b += `<table class="kv" style="width:100%;margin-top:8px"><tr><td><b>Released on</b></td><td style="text-align:right;padding-right:14px"><b>Amount</b></td><td><b>Mode</b></td><td><b>UTR / reference</b></td><td><b>Entered by</b></td>${can ? '<td></td>' : ''}</tr>${rows}</table>`;
   if (can && c.finDue > 0) b += `<div class="claim" id="finNew"><b>Money received from the financier</b><div class="grid" style="margin-top:8px">
-      <label>Date released<input id="finDate" type="date" value="${today()}"></label><label>Amount (₹)<input id="finAmt" type="number" min="1" value="${c.finDue}"></label><label>Payment mode<select id="finMode">${['RTGS / NEFT','IMPS','Cheque','Demand Draft'].map(m => `<option>${m}</option>`).join('')}</select></label><label>UTR / cheque no.<input id="finRef" type="text"></label></div>
+      <label>Date released<input id="finDate" type="date" value="${today()}"></label><label>Amount (₹)<input id="finAmt" type="number" min="1" value="${c.finDue}"></label><label>Payment mode<select id="finMode">${['RTGS / NEFT','IMPS','Cheque','Demand Draft'].map(m => `<option>${m}</option>`).join('')}</select></label><label><span id="finRefL">UTR no.</span> <span class="miss">*</span><input id="finRef" type="text"></label></div>
       <button class="pri" data-act="finAdd">Add financier payment</button>${!tl && d.Status === 'Open' && !d.FinFinalAt && c.finRecv > 0 ? ' <button data-act="finFinal">Financier paid less: collect the rest from the customer</button>' : ''}</div>`;
   if (!deskFin() && !tl) b += `<p class="mut">The billing desk or the team leader enters the financier's payment when it arrives. The file can be completed only after the financier has paid in full, or any shortfall is received from the customer.</p>`;
   return card('finpay', `Payment from financier ${chip}`, b);
@@ -3324,6 +3345,8 @@ $('right').addEventListener('change', e => {
   const el = e.target, box = el.closest('[data-grid]');
   if (el.id === 'adSame') { const l = $('adShipL'); if (l) l.style.display = el.checked ? 'none' : ''; return; }
   if (el.closest('[data-line]')) return asLater(400);
+  if (el.dataset.k === 'Mode' && el.closest('#payNew,.claim[data-pid]')) { const g = el.closest('.grid'); g.innerHTML = payGrid(collect(g), true); const u = g.querySelector('[data-k="UTR"]'); if (u) u.focus(); return; }
+  if (el.id === 'finMode') { $('finRefL').textContent = UTR_LAB[el.value]; return; }
   if (!box) return;
   if (el.hasAttribute('data-same') || el.hasAttribute('data-finsel') || CTL.includes(el.dataset.k)) regrid(box, el.dataset.k);
   updateSum(box);
@@ -3509,7 +3532,8 @@ $('right').onclick = async e => {
   else if (act === 'finAdd') {
     const f = {Date: $('finDate').value, Amount: $('finAmt').value, Mode: $('finMode').value, Ref: $('finRef').value.trim()};
     if (!(num(f.Amount) > 0) || !f.Date) return alert('Enter the date and the amount received from the financier');
-    run(async () => { const r = await jsonp('finPay', {dealId: cur, fields: f}); DB.finpays.push(r.finpay); putDeal(r.deal); render(); toast('Financier payment added'); });
+    const ue = utrErr(f.Mode, f.Ref); if (ue) return toast(ue, 4500);
+    run(async () => { const r = await paySend('finPay', {dealId: cur, fields: f}); DB.finpays.push(r.finpay); putDeal(r.deal); render(); toast('Financier payment added'); });
   }
   else if (act === 'finDel') { if (confirm('Remove this financier payment entry?')) run(async () => { const r = await jsonp('finPay', {remove: 1, finPayId: b.dataset.fid}); DB.finpays = DB.finpays.filter(x => x.FinPayID !== r.removed); putDeal(r.deal); render(); toast('Entry removed'); }); }
   else if (act === 'finFinal') {
@@ -3556,12 +3580,19 @@ $('right').onclick = async e => {
   }
   else if (act === 'addPay') {
     const f = changed($('payNew'), {});
-    run(async () => { const r = await jsonp('addPayment', {dealId: cur, fields: f}); DB.payments.push(r.payment); render(); toast('Payment added'); });
+    if (!(num(f.Amount) > 0) || !f.Date) return toast('Kindly enter the date and the amount received');
+    const ue = utrErr(f.Mode, f.UTR); if (ue) return toast(ue, 4500);
+    run(async () => { const r = await paySend('addPayment', {dealId: cur, fields: f}); DB.payments.push(r.payment); render(); toast('Payment added'); });
   }
   else if (act === 'savePay') {
     const p = DB.payments.find(x => x.PayID === b.dataset.pid), f = changed(b.closest('.claim'), p);
     if (!Object.keys(f).length) return toast('Nothing changed');
-    run(async () => { const r = await jsonp('updatePayment', {payId: p.PayID, fields: f}); DB.payments[DB.payments.indexOf(p)] = r.payment; render(); toast('Payment corrected'); });
+    if (f.UTR != null || f.Mode != null) { const ue = utrErr(f.Mode != null ? f.Mode : p.Mode, f.UTR != null ? f.UTR : p.UTR); if (ue) return toast(ue, 4500); }
+    run(async () => { const r = await paySend('updatePayment', {payId: p.PayID, fields: f}); DB.payments[DB.payments.indexOf(p)] = r.payment; render(); toast('Payment corrected'); });
+  }
+  else if (act === 'delPay') {
+    const p = DB.payments.find(x => x.PayID === b.dataset.pid); if (!p) return;
+    if (confirm('Remove this payment entry?\n\n' + rs(p.Amount) + (p.Mode ? ', ' + p.Mode : '') + ', ' + fd(p.Date) + ', entered by ' + p.By + '\n\nThe entry stays in the change history.')) run(async () => { const r = await jsonp('removePayment', {payId: p.PayID}); DB.payments = DB.payments.filter(x => x.PayID !== r.removed); putDeal(r.deal); render(); toast('Entry removed'); });
   }
   else if (act === 'finalise') run(async () => {
     await flushSave();
