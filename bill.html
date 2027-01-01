@@ -1401,7 +1401,7 @@ function amendForm(d, a){
       <tr><td><b>Total amount</b></td><td style="text-align:right"><b>${rs(a.OldTotal)}</b></td><td style="text-align:right"><b>${rs(a.NewTotal)}</b></td></tr></table>
     <p style="margin-top:4mm"><b>Reason:</b> ${esc(a.Reason)}</p>
     <p>I agree to the amended price and charges stated above. All other terms of my booking remain the same.</p>
-    <div class="sig" style="margin-top:22mm"><div>Customer signature<br>${esc(d.Customer)}</div><div>Sales Executive<br>${esc(a.By)}</div><div>For Planet Toyota<br>&nbsp;</div></div></div>`;
+    <div class="sig" style="margin-top:22mm"><div>Customer signature<br>${esc(d.Customer)}</div><div>Sales Executive<br>&nbsp;</div><div>For Planet Toyota<br>&nbsp;</div></div></div>`;
 }
 async function printAmend(d, a){
   const P = $('print'); P.innerHTML = amendForm(forPrint(d), a);
@@ -1614,10 +1614,11 @@ const seName = d => d.SEName || d.SE;
 const veh = d => (d.Variant || '').toUpperCase().includes((d.Model || '~').toUpperCase()) ? d.Variant : [d.Model, d.Variant].filter(Boolean).join(' ');
 const addr = d => [d.Address, d.PIN].filter(Boolean).join(' - ');   // PIN is now typed inside the address; old files keep theirs
 const tempAddr = d => (d.TempAddress || '').trim() || d.Address || '';   // printed in full even when it is the same as the billing address
+// 1 Jan 2027 (owner): no printed form shows the name of the Sales Officer or Team Leader; the place to sign stays. Their names are taken out here for every form.
 // Printed forms: names in capitals, addresses with each word capitalised, "NA" when there is no GST number.
 const capW = s => String(s || '').toLowerCase().replace(/(^|[\s,.\/(\-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 const forPrint = d => Object.assign({}, d, {Customer: String(d.Customer || '').toUpperCase(), Relation: String(d.Relation || '').toUpperCase(),
-  Address: capW(d.Address), TempAddress: capW((d.TempAddress || '').trim() || d.Address), GSTNo: gstNo(d) || 'NA'});
+  Address: capW(d.Address), TempAddress: capW((d.TempAddress || '').trim() || d.Address), GSTNo: gstNo(d) || 'NA', SE: '', SEName: '', TL: '', DeliveredBy: ''});
 const aad = d => String(d.Aadhaar || '').replace(/\s/g, '').replace(/(\d{4})(?=\d)/g, '$1 ');
 // The stock sheet writes the chassis as VIN~MMYY. Forms print only the VIN; the MMYY part gives the month and year of manufacture.
 const chs = d => String(d.Chassis || '');   // chassis exactly as in Sales Data (including any ~ suffix such as ~0926), unchanged, on every document
@@ -1904,7 +1905,7 @@ const FORM = {
   gp(d){
     const row = (a, b) => `<tr><td style="width:38%">${a}</td><td colspan="3">${esc(b)}</td></tr>`;
     return `<div class="pg" style="font-size:11pt">${LH}<h1>GATE PASS</h1>
-      <table class="kv big">${row('Gate pass no.', 'GP-' + d.DealID.replace(/^PT-/, ''))}${d.DeliveredAt ? row('Delivery recorded in the system on', fdt(String(d.DeliveredAt).replace(' ', 'T')) + ' by ' + d.DeliveredBy) : ''}
+      <table class="kv big">${row('Gate pass no.', 'GP-' + d.DealID.replace(/^PT-/, ''))}${d.DeliveredAt ? row('Delivery recorded in the system on', fdt(String(d.DeliveredAt).replace(' ', 'T'))) : ''}
         ${row('Delivery date and time', fdt(d.DeliveryDate))}${row('Customer', d.Customer)}${row('Vehicle', veh(d))}${row('Colour', d.Colour)}${row('Chassis No.', chs(d))}${row('Engine No.', d.EngineNo)}
         ${row('Invoice no.', d.InvoiceNo)}${row('Payment status', calc(d).status)}${row('Vehicle taken by', auth(d) ? d.AuthName + ' (authorised person), ' + d.AuthIdType + ' ' + d.AuthIdNo : 'Customer self')}</table>
       ${d.OverrideNote ? `<p style="margin-top:4mm"><b>Note:</b> ${esc(d.OverrideNote)}</p>` : ''}
@@ -1958,7 +1959,7 @@ const FORM = {
         <tr><td>Year of Manufacture</td><td>${esc(mfgMY(d))}</td><td>फाइनेंसर</td><td>${esc(finName(d))}</td></tr></table>
       <ol style="margin:0;padding-left:6mm">${pts.map(t => `<li style="margin:0 0 1.4mm">${t}</li>`).join('')}</ol>
       <p style="margin:2mm 0 0">मैंने ऊपर लिखी सभी बातें पढ़ व समझ ली हैं और अपनी इच्छा से हस्ताक्षर कर रहा / रही हूँ।</p>
-      <div class="sig"><div>ग्राहक के हस्ताक्षर<br>${esc(d.Customer)}</div><div>सेल्स एग्जीक्यूटीव के हस्ताक्षर<br>${esc(d.SE || '')}</div></div></div>`;
+      <div class="sig"><div>ग्राहक के हस्ताक्षर<br>${esc(d.Customer)}</div><div>सेल्स एग्जीक्यूटीव के हस्ताक्षर<br>&nbsp;</div></div></div>`;
   },
   // Vehicle receipt signed by the authorised person when the customer does not take delivery himself (Hindi).
   rcpt(d){
