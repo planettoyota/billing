@@ -116,6 +116,15 @@ details[open]>summary::after{content:"–"}
 #ctBox .sheet{background:#fff;width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px}
 #ctBox table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}#ctBox td,#ctBox th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
 #ctBox select{max-width:100%}
+#cnBox{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:16;display:flex;justify-content:center;align-items:flex-end}
+#cnBox .sheet{background:#fff;width:100%;max-width:760px;height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px}
+#cnBox h3{margin:0;font-size:18px}#cnBox .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#cnBox .tb{display:flex;gap:6px;margin:12px 0;position:sticky;top:-14px;background:#fff;padding:8px 0;z-index:1}#cnBox .tb button{flex:1;min-height:44px;padding:4px 6px;font-size:14px}#cnBox .tb .on{background:#1b2130;color:#fff;border-color:#1b2130}#cnBox .tb b{display:block;font-size:18px;line-height:1.15}
+#cnBox .cn{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}#cnBox .cn .t{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}#cnBox .cn .t b{font-size:16px}#cnBox .chip{white-space:nowrap;flex:none}
+#cnBox .nm{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;background:#f8f9fb;border-radius:10px;padding:9px 11px}#cnBox .nm small{display:block;color:var(--mut);font-size:12px}#cnBox .nm b{font-size:14.5px;word-break:break-word}
+#cnBox .cnl{font-size:13px;color:#374151;line-height:1.55;word-break:break-word}#cnBox .do{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:end}#cnBox .do label{flex:1 1 150px;margin:0;font-size:13px}#cnBox .do button{min-height:42px}
+.cnn{background:#e5192d;color:#fff;border-radius:99px;padding:1px 7px;font-size:12px}
+@media (min-width:700px){#cnBox{align-items:center}#cnBox .sheet{border-radius:14px;height:86vh}}
 #srBox{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:16;display:flex;justify-content:center;align-items:flex-end}
 #srBox .sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px}
 #srBox h3{margin:0 0 2px;font-size:16px}#srBox .veh{color:var(--mut);font-size:13px;margin-bottom:10px;word-break:break-all}
@@ -347,6 +356,7 @@ details[open]>summary::after{content:"–"}
     <button id="trBtn" class="hide" title="Sell a stock vehicle to another dealer">Stock transfer</button>
     <button id="icBtn" class="hide" title="Models and grades that have Toyota i-Connect">i-Connect list</button>
     <button id="ctBtn" class="hide" title="Upload the CTDMS invoice / delivery note report">CTDMS upload</button>
+    <button id="cnBtn" class="hide" title="Cars invoiced in CTDMS before the file was opened, and the name updation">CTDMS name updation</button>
     <button id="waBtn" class="hide" title="Send a test message through the EchoLeads WhatsApp API">WhatsApp test</button>
     <button id="refBtn">Refresh</button>
     <button id="outBtn">Logout</button>
@@ -401,7 +411,7 @@ Object.assign(L, {Address:'Billing address with PIN code', TempAddress:'Shipping
   TGlossNo:'CTDMS T-Gloss invoice no.', TGlossDate:'CTDMS T-Gloss invoice date', TgCtdmsAmt:'CTDMS T-Gloss invoice amount (₹)',
   TgTallyNo:'Tally T-Gloss invoice no.', TgTallyDate:'Tally T-Gloss invoice date', TgTallyAmt:'Tally T-Gloss invoice amount (₹)',
   TsNo:'T-Smile invoice no.', IcActDate:'i-Connect activation date', IcMobile:'Mobile registered on i-Connect', TsDate:'T-Smile invoice date', DeskNA:'Not applicable items',TsInvAmt:'T-Smile invoice amount (₹)',
-  CtdmsInvNo:'CTDMS invoice no.', CtdmsInvDate:'CTDMS invoice date', CustomerID:'Customer ID (CTDMS)', CtdmsNameFixed:'Name corrected in CTDMS to match the tax invoice',
+  CtdmsInvNo:'CTDMS invoice no.', CtdmsInvDate:'CTDMS invoice date', CustomerID:'Customer ID (CTDMS)', CtdmsNameFixed:'Name updated in CTDMS (as on the tax invoice)', CtdmsNameAt:'Name updated on',
   DnNo:'Delivery note no.', DnDate:'Delivery note date', DnName:'Name on delivery note', DnMobile:'Mobile no. on delivery note', DnPin:'PIN code on delivery note',
   RtoAppNo:'Application no.', RtoAppDate:'Application date', RtoTax:'Tax amount (₹)', RtoName:'RTO name', RtoCodeAct:'RTO code',
   No:'Accessories invoice no.', InvDate:'Invoice date', InvAmt:'Invoice amount (₹)'});
@@ -518,7 +528,7 @@ const SECTIONS = [
   {k:'pfile',t:'Physical file',desk:1,f:[D('FileReceivedAt')]},
   // claims desk (Ankit, EDP)
   {k:'dn',t:'Delivery note and CTDMS invoice',desk:1,f:[T('CtdmsInvNo'),D('CtdmsInvDate'),T('CustomerID'),T('DnNo'),D('DnDate'),T('DnName'),T('DnMobile',{t:'tel'}),T('DnPin',{t:'tel'}),
-    S('CtdmsNameFixed',['Yes'],{show: v => !!(v.DnName || '').trim() && nameKey(v.DnName) !== nameKey(v.Customer)})]},
+    S('CtdmsNameFixed',['Yes'],{show: v => !!(v.DnName || '').trim() && nameKey(v.DnName) !== nameKey(v.Customer)}),D('CtdmsNameAt',{show: v => v.CtdmsNameFixed === 'Yes'})]},
   {k:'ew',t:'Extended warranty',desk:1,taken:'EWAmt',f:[T('EWNo'),D('EWDate'),N('EWCertAmt')]},
   {k:'acc',t:'Accessories invoices',desk:1,taken:'AccAmt',lines:'Accessories',f:[]},
   {k:'tg',t:'T-Gloss',desk:1,taken:'TGlossAmt',f:[T('TGlossNo'),D('TGlossDate'),N('TgCtdmsAmt'),T('TgTallyNo'),D('TgTallyDate'),N('TgTallyAmt')]},
@@ -1037,6 +1047,7 @@ function renderList(){
   $('ctBtn').classList.toggle('hide', !(isDeskRole() || isOwner()));
   $('icBtn').classList.toggle('hide', !isOwner());
   $('waBtn').classList.toggle('hide', !isOwner());
+  $('cnBtn').classList.toggle('hide', !cnSee()); if (cnSee()) { const n = DB.deals.filter(cnPend).length; $('cnBtn').innerHTML = 'CTDMS name updation' + (n ? ` <b class="cnn">${n}</b>` : ''); }
   $('alertBar').classList.toggle('hide', !(isDeskRole() && 'Notification' in window && Notification.permission === 'default'));
   { const bd = boardHtml(se); $('board').innerHTML = bd; $('board').classList.toggle('hide', !bd); }
   $('tabs').innerHTML = TABS.filter(([k]) => !boardKeys().includes(k) && !(['epc','finp'].includes(k) && !isDeskRole()) && (U.role !== 'PSF' || ['pend','psf','leads','comp','all'].includes(k)) && (k !== 'mydone' || isDeskRole()) && (k !== 'cover' || !!otherDesk()) && (k !== 'claims' || isOwner()) && (k !== 'bkord' || isVas()) && (k !== 'psf') && (k !== 'leads' || ['CLAIMS','BACKEND','OWNER'].includes(U.role)) && (k !== 'comp' || ['PSF','OWNER','SM','BACKEND'].includes(U.role))).map(([k,t]) => { if (k === 'draft' && deskOnly()) t = 'With sales (not submitted)'; if (k === 'cover') t = U.role === 'BACKEND' ? 'EDP desk pending' : 'Billing desk pending'; if (k === 'all' && U.role === 'PSF') t = 'All delivered'; const n = DB.deals.filter(d=>inTab(d,k)&&(!se||d.SE===se)).length;
@@ -1329,7 +1340,7 @@ function renderDetail(){
         (open && own(d) ? '<br><button class="pri" data-act="deliver">Record delivery</button>' : '')) + `</div>`;
     if (s.k === 'ins' && dlr(d)) body += `<p class="mut">The insurance proposal is in its own section, before the billing details.</p>`;
     const pst = d.PropStatus || '';
-    SEC[s.k] = card(s.k, s.t + (s.sum ? ` <span class="chip ok">Total ${rs(calc(d).total)}</span>` : '') + (s.k === 'ins' && dlr(d) ? ` <span class="chip ${pst === 'Signed' || pst === 'Ready' ? 'ok' : pst ? '' : 'na'}">Proposal: ${pst || 'not requested'}</span>` : '') + (s.k === 'ic' ? (d.IcActDate ? ` <span class="chip ok">✓ Activated ${esc(fd(d.IcActDate))}</span>` : naOf(d).IcActDate ? ' <span class="chip na">Not applicable</span>' : ' <span class="chip warn">Not activated yet</span>') : ''), body);
+    SEC[s.k] = card(s.k, s.t + (s.sum ? ` <span class="chip ok">Total ${rs(calc(d).total)}</span>` : '') + (s.k === 'ins' && dlr(d) ? ` <span class="chip ${pst === 'Signed' || pst === 'Ready' ? 'ok' : pst ? '' : 'na'}">Proposal: ${pst || 'not requested'}</span>` : '') + (s.k === 'ic' ? (d.IcActDate ? ` <span class="chip ok">✓ Activated ${esc(fd(d.IcActDate))}</span>` : naOf(d).IcActDate ? ' <span class="chip na">Not applicable</span>' : ' <span class="chip warn">Not activated yet</span>') : '') + (s.k === 'dn' ? cnChip(d) : ''), body);
   });
   // order of the cards: the desks see their own work first, and the work of the chosen box before everything
   const order = U.dual ? ['docs','print','desk','pol','rto','pfile','book','dn','ew','acc','tg','ts'] : role === 'BACKEND' ? ['docs','print','desk','pol','rto','pfile']
@@ -3000,13 +3011,48 @@ const srView = () => ['BACKEND','CLAIMS','SM','OWNER'].includes(U && U.role);
 const srEdit = () => ['BACKEND','CLAIMS','OWNER'].includes(U && U.role);
 const srKey = ch => String(ch || '').split('~')[0].trim().toUpperCase();
 let SR_CUR = null, SR_KIND = '';
+/* ---------- CTDMS invoiced before the file was opened: the list, and the name updation with its date (2 Jan 2027) ----------
+   For the EDP desk (also the combined login) and the owner. */
+const cnSee = () => !!U && (U.role === 'CLAIMS' || !!U.dual || isOwner());
+const cnDiff = d => !!(d.DnName || '').trim() && nameKey(d.DnName) !== nameKey(d.Customer) && nameKey(d.DnName) !== nameKey([d.Customer, d.Relation].filter(Boolean).join(' '));
+const cnPend = d => d.Status !== 'Cancelled' && d.DealKind !== 'Transfer' && !!d.Chassis && d.CtdmsNameFixed !== 'Yes' && cnDiff(d);
+const cnChip = d => d.DealKind === 'Transfer' ? '' : d.CtdmsNameFixed === 'Yes' ? ` <span class="chip ok">✓ Name updated${d.CtdmsNameAt ? ' ' + esc(fd(d.CtdmsNameAt)) : ''}</span>` : cnPend(d) ? ' <span class="chip warn">Name updation pending</span>' : '';
+let CN = null;
+function cnOpen(tab){ run(async () => { const r = await jsonp('ctNames'); CN = Object.assign(r, {tab: tab || (CN && CN.tab) || 'pending', ed: ''}); let b = $('cnBox'); if (!b) { b = document.createElement('div'); b.id = 'cnBox'; document.body.appendChild(b); b.onclick = cnClick; } cnRender(); }); }
+function cnRender(){
+  const b = $('cnBox'); if (!b || !CN) return; const t = CN.tab, L = CN[t], dt = x => x ? esc(fd(x)) : '-', days = x => Math.max(0, Math.round((new Date(CN.today) - new Date(x)) / 864e5));
+  const inv = x => `CTDMS invoice <b>${esc(x.inv || '-')}</b>, ${dt(x.invAt)}<br>Delivery note <b>${esc(x.dn || 'no. not entered')}</b>, ${dt(x.dnAt)}`, car = x => `${esc(x.car)}${x.col ? ', ' + esc(x.col) : ''}<br>Chassis ${esc(x.ch)}`;
+  const names = (x, y) => `<div class="nm"><div><small>Name in CTDMS${t === 'updated' ? ' before' : ''}</small><b>${esc(x.was || '-')}</b></div><div><small>${t === 'updated' ? 'Updated to' : 'To be updated to'}</small><b>${esc(y)}</b></div></div>`;
+  const row = {
+    pending: x => `<div class="cn"><div class="t"><div><b>${esc(x.cust)}</b><div class="cnl">${esc(x.id)}${x.bill ? ' · ' + esc(x.bill) : ''} · ${esc(x.se || '')}</div></div><span class="chip ${days(x.at) > 3 ? 'bad' : 'warn'}">${days(x.at)} day${days(x.at) === 1 ? '' : 's'}</span></div>${names(x, x.cust)}<div class="cnl">${car(x)}<br>${inv(x)}${x.cid ? '<br>Customer ID ' + esc(x.cid) : ''}</div>
+      <div class="do">${CN.ed === x.id ? `<label>Name updated in CTDMS on<input type="date" id="cnDt" value="${esc(CN.today)}" max="${esc(CN.today)}" min="${esc(x.invAt || '')}"></label><button class="pri" data-cn="save" data-id="${esc(x.id)}">Save</button><button data-cn="no">Not now</button>` : `<button class="pri" data-cn="mark" data-id="${esc(x.id)}">Mark name updated</button><button data-cn="file" data-id="${esc(x.id)}">Open file</button>`}</div></div>`,
+    noFile: x => `<div class="cn"><div class="t"><div><b>${esc(x.car)}</b><div class="cnl">${esc(x.col || '')}${x.col ? ' · ' : ''}Chassis ${esc(x.ch)}</div></div><span class="chip na">File not opened</span></div><div class="nm"><div><small>Name in CTDMS</small><b>${esc(x.was || '-')}</b></div><div><small>Why in stock</small><b>${esc(x.why || 'Not entered')}</b></div></div><div class="cnl">${inv(x)}</div><div class="do"><button data-cn="rec" data-ch="${esc(x.ch)}">${x.sheet || !x.dn ? 'Add DN no. and details' : 'See details'}</button></div></div>`,
+    updated: x => `<div class="cn"><div class="t"><div><b>${esc(x.cust)}</b><div class="cnl">${esc(x.id)}${x.bill ? ' · ' + esc(x.bill) : ''} · ${esc(x.se || '')}</div></div><span class="chip ok">✓ ${x.on ? 'Updated ' + dt(x.on) : 'Updated, date not entered'}</span></div>${names(x, x.cust)}<div class="cnl">${car(x)}<br>${inv(x)}${x.by ? '<br>Recorded by ' + esc(x.by) : ''}</div><div class="do"><button data-cn="file" data-id="${esc(x.id)}">Open file</button></div></div>`};
+  const hint = {pending: 'The file is open and the CTDMS details are in it. Kindly update the name in CTDMS, then mark it here.', noFile: 'Invoiced in CTDMS, but the booking is not opened yet. When the car is given to a file, these details go into that file and the name updation shows as pending.', updated: 'Name updated in CTDMS, with the date.'}[t];
+  const empty = {pending: 'No name updation is pending.', noFile: 'No such car in stock.', updated: 'Nothing updated yet.'}[t];
+  b.innerHTML = `<div class="sheet"><div class="hd"><h3>CTDMS name updation</h3><button data-cn="close">Close</button></div><div class="tb">${[['pending', 'Pending'], ['noFile', 'File not opened'], ['updated', 'Updated']].map(([k, l]) => `<button data-cn="tab" data-t="${k}" class="${k === t ? 'on' : ''}"><b>${CN[k].length}</b>${l}</button>`).join('')}</div><p class="mut" style="margin:0 0 10px;font-size:13.5px">${hint}</p>${L.map(row[t]).join('') || `<div class="empty">${empty}</div>`}</div>`;
+}
+function cnClick(e){
+  if (e.target.id === 'cnBox') { $('cnBox').remove(); return; }
+  const a = e.target.closest('[data-cn]'); if (!a) return; const k = a.dataset.cn, id = a.dataset.id;
+  if (k === 'close') { $('cnBox').remove(); return; }
+  if (k === 'tab') { CN.tab = a.dataset.t; CN.ed = ''; return cnRender(); }
+  if (k === 'mark') { CN.ed = id; return cnRender(); }
+  if (k === 'no') { CN.ed = ''; return cnRender(); }
+  if (k === 'save') { const on = $('cnDt').value; if (!on) return toast('Kindly enter the date of updation'); return run(async () => { const r = await jsonp('updateDeal', {id, fields: {CtdmsNameFixed: 'Yes', CtdmsNameAt: on}}); putDeal(r.deal); CN = Object.assign(await jsonp('ctNames'), {tab: 'pending', ed: ''}); cnRender(); render(); toast('Name updation saved: ' + r.deal.Customer); }); }
+  if (k === 'file') { $('cnBox').remove(); return cnFile(id); }
+  if (k === 'rec') return run(async () => { const st = await jsonp('stock'); STOCK = st.stock; SRS = st.ctdmsStock || []; const s = STOCK.find(x => srKey(x.Chassis) === srKey(a.dataset.ch)); if (!s) return toast('This car is not in stock now'); $('cnBox').remove(); SR_BACK = true; srOpen(s); });
+}
+async function cnFile(id){ if (!DB.deals.some(d => d.DealID === id)) return toast('Kindly search ' + id + ' in the list'); if (!(await flushSave())) return; cur = id; if (!inTab(curDeal(), tab)) tab = 'all'; openSecs.add('dn'); $('right').scrollTop = 0; render(); }
+let SR_BACK = false;   // the details were opened from this list: closing them comes back to it
+$('cnBtn').onclick = () => cnOpen('pending');
 function srOpen(s){
   const rec = SRS.find(x => x.Key === srKey(s.Chassis)) || null;
   SR_CUR = {s, rec}; srRender();
   $('srBox').classList.remove('hide');
 }
 function srRender(){
-  const {s, rec} = SR_CUR, r = rec || {}, ed = srEdit(), dis = ed ? '' : 'disabled';
+  const {s} = SR_CUR, r = SR_CUR.rec || {}, rec = r.FromSheet ? null : SR_CUR.rec, ed = srEdit(), dis = ed ? '' : 'disabled';   // FromSheet: known only from the Sales Data sheet, not recorded here yet
   const inp = (k, lab, type, extra) => `<label>${lab}<input data-srk="${k}" type="${type || 'text'}" value="${esc(r[k] || '')}" ${dis} ${extra || ''}></label>`;
   const fi = k => { try { return JSON.parse(r[k] || '{}'); } catch (_) { return {}; } };
   const cp = (kind, lab) => { const f = fi(kind === 'dn' ? 'DnFile' : 'CtdmsFile');
@@ -3015,7 +3061,7 @@ function srRender(){
   $('srS').innerHTML = `<h3>CTDMS invoiced, car in stock</h3>
     <div class="veh"><b>${esc(sVar(s))}</b> · ${esc(s.Colour)}<br>Chassis ${esc(chs(s))} · Engine ${esc(s.EngineNo)}</div>
     <div class="note">For a car invoiced in CTDMS (and delivery note made) while it stays in our stock. Only the billing desk, EDP desk, Sales Manager and owner see this; SO and TL do not. When the car is later allotted to a customer file, these details and the CTDMS invoice copy go into that file.</div>
-    <label>Why is the car still in stock? <span class="miss">*</span><select data-srk="Reason" ${dis}><option value=""></option>${SR_REASONS.map(o => `<option ${r.Reason === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
+    ${r.FromSheet ? '<div class="note" style="background:#fff7e6">These details are from the Sales Data sheet. Kindly add the delivery note no. and the reason, and save.</div>' : ''}<label>Why is the car still in stock? <span class="miss">*</span><select data-srk="Reason" ${dis}><option value=""></option>${SR_REASONS.map(o => `<option ${r.Reason === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
     <div class="g2">${inp('CtdmsInvNo', 'CTDMS invoice no. <span class="miss">*</span>')}${inp('CtdmsInvDate', 'CTDMS invoice date <span class="miss">*</span>', 'date')}</div>
     <div class="g2">${inp('DnNo', 'Delivery note no.')}${inp('DnDate', 'Delivery note date', 'date')}</div>
     ${inp('DnName', 'Customer name in CTDMS / on DN')}
@@ -3039,7 +3085,7 @@ $('srS').onclick = async e => {
   if (vw) return run(async () => { const r = await jsonp('srFile', {key: SR_CUR.rec.Key, kind: vw.dataset.srview}); saveFile(r.b64, r.mime, r.name); });
   if (up) { SR_KIND = up.dataset.srup; $('srFileIn').value = ''; $('srFileIn').click(); return; }
   if (!a) return;
-  if (a.dataset.sract === 'close') { $('srBox').classList.add('hide'); renderStock(); return; }
+  if (a.dataset.sract === 'close') { $('srBox').classList.add('hide'); if (SR_BACK) { SR_BACK = false; cnOpen('noFile'); } else renderStock(); return; }
   if (a.dataset.sract === 'save') return run(async () => {
     const r = await post('srSave', {rec: srVals()}); srPut(r.rec); SR_CUR.rec = r.rec; srRender(); renderStock(); toast('Saved. ' + (r.note || ''));
   });
@@ -3252,7 +3298,7 @@ function mobSetup(){
 function mobMore(){
   let M = $('mMore'); if (!M) { M = document.createElement('div'); M.id = 'mMore'; document.body.appendChild(M);
     M.onclick = e => { const b = e.target.closest('[data-id]'); M.classList.add('hide'); if (b) $(b.dataset.id).click(); }; }
-  const ids = ['trBtn','ctBtn','icBtn','waBtn'].filter(i => !$(i).classList.contains('hide'));
+  const ids = ['cnBtn','trBtn','ctBtn','icBtn','waBtn'].filter(i => !$(i).classList.contains('hide'));
   M.innerHTML = `<div class="sheet">${ids.map(i => `<button data-id="${i}">${esc($(i).textContent)}</button>`).join('')}<button data-id="outBtn" class="out">Logout</button><button class="cx">Close</button></div>`;
   M.classList.remove('hide');
 }
